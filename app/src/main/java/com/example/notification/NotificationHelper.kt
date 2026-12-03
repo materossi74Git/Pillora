@@ -196,7 +196,8 @@ object NotificationHelper {
         customMemo: String,
         vibrationEnabled: Boolean,
         soundEnabled: Boolean,
-        soundTone: String = SOUND_PILL_SHAKE
+        soundTone: String = SOUND_PILL_SHAKE,
+        snoozeMinutes: Int = 15
     ) {
         val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
 
@@ -230,7 +231,7 @@ object NotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        // Action 2: "Posticipa 15 min"
+        // Action 2: "Posticipa X min"
         val snoozeIntent = Intent(context, MedicationReminderReceiver::class.java).apply {
             action = MedicationReminderReceiver.ACTION_SNOOZE
             putExtra("MEDICATION_ID", medicationId)
@@ -238,6 +239,8 @@ object NotificationHelper {
             putExtra("NOTIFICATION_ID", notificationId)
             putExtra("MEDICATION_NAME", medicationName)
             putExtra("DOSAGE", dosage)
+            putExtra("SNOOZE_MINUTES", snoozeMinutes)
+            putExtra("SOUND_TONE", soundTone)
         }
         val snoozePendingIntent = PendingIntent.getBroadcast(
             context,
@@ -270,7 +273,7 @@ object NotificationHelper {
             )
             .addAction(
                 android.R.drawable.ic_popup_sync,
-                "⏱ Posticipa 15 min",
+                "⏱ Posticipa $snoozeMinutes min",
                 snoozePendingIntent
             )
 

@@ -1,6 +1,8 @@
 package com.example.ui.components
 
+import android.widget.Toast
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -8,26 +10,25 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import android.widget.Toast
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.VolumeUp
 import androidx.compose.material.icons.filled.Vibration
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Divider
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.Icon
@@ -47,7 +48,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -108,22 +108,22 @@ fun NotificationSettingsDialog(
                     Icon(
                         imageVector = Icons.Default.NotificationsActive,
                         contentDescription = null,
-                        tint = Color(0xFF0284C7),
-                        modifier = Modifier.size(22.dp)
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(24.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Notifiche per $medicationName",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 16.sp),
+                        text = "Notifiche: $medicationName",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold, fontSize = 18.sp),
                         maxLines = 1
                     )
                 }
-                IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Chiudi",
-                        tint = Color(0xFF94A3B8),
-                        modifier = Modifier.size(20.dp)
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             }
@@ -135,22 +135,25 @@ fun NotificationSettingsDialog(
                     .verticalScroll(rememberScrollState())
             ) {
                 Text(
-                    text = "Personalizza l'avviso per la dose delle ${String.format("%02d:%02d", schedule.timeHour, schedule.timeMinute)}:",
-                    fontSize = 13.sp,
+                    text = "Avviso per la dose delle ${String.format("%02d:%02d", schedule.timeHour, schedule.timeMinute)}:",
+                    fontSize = 14.sp,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
-                // Toggle Notifica
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Promemoria attivo", fontWeight = FontWeight.SemiBold)
-                        Text("Ricevi notifiche push per questa dose", fontSize = 12.sp, color = Color(0xFF94A3B8))
+                        Text("Promemoria attivo", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text(
+                            "Ricevi la notifica per questa dose",
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                     Switch(
                         checked = enabled,
@@ -160,10 +163,9 @@ fun NotificationSettingsDialog(
                 }
 
                 if (enabled) {
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
 
-                    // Anticipo promemoria Dropdown
-                    Text("Anticipo notifica", fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                    Text("Anticipo notifica", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                     Spacer(modifier = Modifier.height(4.dp))
                     ExposedDropdownMenuBox(
                         expanded = advanceDropdownExpanded,
@@ -176,7 +178,7 @@ fun NotificationSettingsDialog(
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = advanceDropdownExpanded) },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .menuAnchor()
+                                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
                         )
                         ExposedDropdownMenu(
                             expanded = advanceDropdownExpanded,
@@ -194,18 +196,22 @@ fun NotificationSettingsDialog(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
 
-                    // Toggle Suono
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.VolumeUp, contentDescription = null, tint = Color(0xFF0284C7), modifier = Modifier.size(20.dp))
+                            Icon(
+                                Icons.AutoMirrored.Filled.VolumeUp,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(22.dp)
+                            )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Suono notifica", fontSize = 14.sp)
+                            Text("Suono notifica", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         }
                         Switch(
                             checked = sound,
@@ -214,20 +220,20 @@ fun NotificationSettingsDialog(
                     }
 
                     if (sound) {
-                        Spacer(modifier = Modifier.height(6.dp))
+                        Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "Scegli il suono per questo farmaco:",
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color(0xFF94A3B8)
+                            text = "Scegli il suono:",
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(6.dp))
 
                         val tones = listOf(
-                            Triple(NotificationHelper.SOUND_PILL_SHAKE, "Pastiglie scosse", "💊 Flacone pillole"),
-                            Triple(NotificationHelper.SOUND_DEFAULT, "Campanello standard", "🔔 Notifica di sistema"),
-                            Triple(NotificationHelper.SOUND_ALARM, "Sveglia medica", "⏰ Allarme forte"),
-                            Triple(NotificationHelper.SOUND_RINGTONE, "Suoneria continua", "📞 Tono chiamata")
+                            Triple(NotificationHelper.SOUND_PILL_SHAKE, "Pastiglie scosse", "Suono flacone pillole"),
+                            Triple(NotificationHelper.SOUND_DEFAULT, "Campanello standard", "Notifica di sistema"),
+                            Triple(NotificationHelper.SOUND_ALARM, "Sveglia medica", "Allarme forte"),
+                            Triple(NotificationHelper.SOUND_RINGTONE, "Suoneria continua", "Tono chiamata")
                         )
 
                         tones.forEach { (toneId, toneName, toneSub) ->
@@ -236,47 +242,69 @@ fun NotificationSettingsDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(vertical = 3.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(if (isSelected) Color(0xFF0F2C47) else Color(0xFF0F2033))
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(
+                                        if (isSelected) MaterialTheme.colorScheme.primaryContainer
+                                        else MaterialTheme.colorScheme.surfaceVariant
+                                    )
+                                    .border(
+                                        1.dp,
+                                        if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                                        RoundedCornerShape(10.dp)
+                                    )
                                     .clickable { soundTone = toneId }
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    .padding(horizontal = 12.dp, vertical = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = toneName,
-                                        fontSize = 13.sp,
-                                        color = if (isSelected) Color(0xFF38BDF8) else Color.White,
+                                        fontSize = 14.sp,
+                                        color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                                     )
-                                    Text(toneSub, fontSize = 11.sp, color = Color(0xFF94A3B8))
+                                    Text(
+                                        toneSub,
+                                        fontSize = 12.sp,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
 
                                 TextButton(
                                     onClick = { NotificationHelper.playSoundPreview(context, toneId) },
-                                    modifier = Modifier.testTag("btn_preview_sound_$toneId")
+                                    modifier = Modifier
+                                        .heightIn(min = 44.dp)
+                                        .testTag("btn_preview_sound_$toneId")
                                 ) {
-                                    Icon(Icons.Default.VolumeUp, contentDescription = null, modifier = Modifier.size(15.dp), tint = Color(0xFF38BDF8))
+                                    Icon(
+                                        Icons.AutoMirrored.Filled.VolumeUp,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(16.dp)
+                                    )
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Ascolta", fontSize = 12.sp, color = Color(0xFF38BDF8))
+                                    Text("Ascolta", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(10.dp))
 
-                    // Toggle Vibrazione
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Vibration, contentDescription = null, tint = Color(0xFF0284C7), modifier = Modifier.size(20.dp))
+                            Icon(
+                                Icons.Default.Vibration,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(22.dp)
+                            )
                             Spacer(modifier = Modifier.width(8.dp))
-                            Text("Vibrazione", fontSize = 14.sp)
+                            Text("Vibrazione", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                         }
                         Switch(
                             checked = vibration,
@@ -284,10 +312,9 @@ fun NotificationSettingsDialog(
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
 
-                    // Intervallo Snooze Dropdown
-                    Text("Intervallo Posticipa (Snooze)", fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                    Text("Intervallo Posticipa", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                     Spacer(modifier = Modifier.height(4.dp))
                     ExposedDropdownMenuBox(
                         expanded = snoozeDropdownExpanded,
@@ -300,7 +327,7 @@ fun NotificationSettingsDialog(
                             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = snoozeDropdownExpanded) },
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .menuAnchor()
+                                .menuAnchor(MenuAnchorType.PrimaryNotEditable)
                         )
                         ExposedDropdownMenu(
                             expanded = snoozeDropdownExpanded,
@@ -318,15 +345,14 @@ fun NotificationSettingsDialog(
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
 
-                    // Custom Message Memo
-                    Text("Messaggio / Memo personalizzato", fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                    Text("Messaggio personalizzato", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                     Spacer(modifier = Modifier.height(4.dp))
                     OutlinedTextField(
                         value = customMessage,
                         onValueChange = { customMessage = it },
-                        placeholder = { Text("es. Prendere a stomaco pieno con acqua abbondante") },
+                        placeholder = { Text("es. A stomaco pieno con acqua") },
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("custom_message_input"),
@@ -334,9 +360,8 @@ fun NotificationSettingsDialog(
                         maxLines = 3
                     )
 
-                    Spacer(modifier = Modifier.height(16.dp))
+                    Spacer(modifier = Modifier.height(14.dp))
 
-                    // Immediate test notification button
                     OutlinedButton(
                         onClick = {
                             val currentEditedSchedule = schedule.copy(
@@ -349,16 +374,17 @@ fun NotificationSettingsDialog(
                                 snoozeMinutes = snoozeMinutes
                             )
                             onTestNotification(currentEditedSchedule)
-                            Toast.makeText(context, "Notifica di prova inviata! 🔔", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, "Notifica di prova inviata!", Toast.LENGTH_SHORT).show()
                         },
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                             .testTag("btn_test_notif_dialog"),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF0284C7))
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary)
                     ) {
-                        Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(modifier = Modifier.width(6.dp))
-                        Text("Invia notifica di prova adesso")
+                        Text("Prova notifica adesso", fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -377,14 +403,19 @@ fun NotificationSettingsDialog(
                     )
                     onSave(updated)
                 },
-                modifier = Modifier.testTag("btn_save_notif_settings")
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("btn_save_notif_settings")
             ) {
-                Text("Salva impostazioni")
+                Text("Salva", fontSize = 15.sp, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Annulla")
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
+                Text("Annulla", fontSize = 15.sp)
             }
         }
     )

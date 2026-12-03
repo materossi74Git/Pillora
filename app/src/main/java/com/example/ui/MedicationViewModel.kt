@@ -1,6 +1,7 @@
 package com.example.ui
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -16,6 +17,9 @@ import com.example.data.model.ScheduledDoseItem
 import com.example.data.repository.MedicationRepository
 import com.example.notification.MedicationAlarmScheduler
 import com.example.notification.NotificationHelper
+import com.example.widget.MiaCuraWidgetUpdater
+import com.example.widget.WidgetPreferences
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -63,11 +67,14 @@ enum class SubScreen {
     RICARICHE,
     BACKUP_INFO,
     STATISTICHE,
-    AGGIORNAMENTI
+    AGGIORNAMENTI,
+    WIDGET_HOME
 }
 
 class MedicationViewModel(
-    private val repository: MedicationRepository
+    private val repository: MedicationRepository,
+    private val onboardingPrefs: SharedPreferences? = null,
+    private val appContext: Context? = null
 ) : ViewModel() {
 
     private val dateFormat = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
@@ -96,13 +103,43 @@ class MedicationViewModel(
 
     init {
         viewModelScope.launch {
+            val onboardingDone = onboardingPrefs?.getBoolean("onboarding_completed", false) ?: true
             val count = repository.getProfileCount()
-            if (count == 0) {
-                createInitialProfile("Mio Profilo", "Personale", "#0284C7")
-            } else {
-                val first = repository.getFirstProfile()
-                _selectedProfile.value = first
-                _showFirstLaunchDialog.value = false
+            if (count > 0) {
+                val savedId = appContext?.let { WidgetPreferences.getSelectedProfileId(it) } ?: -1L
+                when {
+                    savedId == 0L -> {
+                        _isAllProfilesSelected.value = true
+                    }
+                    savedId > 0L -> {
+                        val savedProf = repository.getProfileById(savedId)
+                        _selectedProfile.value = savedProf ?: repository.getFirstProfile()
+                    }
+                    else -> {
+                        val first = repository.getFirstProfile()
+                        _selectedProfile.value = first
+                        if (first != null && appContext != null) {
+                            WidgetPreferences.setSelectedProfileId(appContext, first.id)
+                        }
+                    }
+                }
+            }
+            _showFirstLaunchDialog.value = !onboardingDone || count == 0
+        }
+
+        // Keep selectedProfile synced if DB callback finishes asynchronously on first launch
+        viewModelScope.launch {
+            repository.allProfiles.collect { profileList ->
+                if (_selectedProfile.value == null && !_isAllProfilesSelected.value && profileList.isNotEmpty()) {
+                    val first = profileList.first()
+                    _selectedProfile.value = first
+                    appContext?.let {
+                        if (WidgetPreferences.getSelectedProfileId(it) < 0L) {
+                            WidgetPreferences.setSelectedProfileId(it, first.id)
+                            MiaCuraWidgetUpdater.triggerAsyncUpdate(it)
+                        }
+                    }
+                }
             }
         }
     }
@@ -167,22 +204,31 @@ class MedicationViewModel(
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), WeeklyStatisticsState())
 
-    // Health items
+    private val activeProfileFilterId: Flow<Long> =
+        combine(_selectedProfile, _isAllProfilesSelected) { prof, isAll ->
+            if (isAll || prof == null) 0L else prof.id
+        }
+
+    // Health items (filtered by active profile or all profiles)
     val healthMeasurements: StateFlow<List<HealthMeasurementEntity>> =
-        repository.healthMeasurements
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        activeProfileFilterId.flatMapLatest { profileId ->
+            repository.getMeasurementsForProfile(profileId)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val appointments: StateFlow<List<AppointmentEntity>> =
-        repository.appointments
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        activeProfileFilterId.flatMapLatest { profileId ->
+            repository.getAppointmentsForProfile(profileId)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val doctors: StateFlow<List<DoctorContactEntity>> =
-        repository.doctors
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        activeProfileFilterId.flatMapLatest { profileId ->
+            repository.getDoctorsForProfile(profileId)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     val diaryNotes: StateFlow<List<DiaryNoteEntity>> =
-        repository.diaryNotes
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+        activeProfileFilterId.flatMapLatest { profileId ->
+            repository.getDiaryNotesForProfile(profileId)
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
     // Actions
     fun selectDay(dateString: String) {
@@ -226,17 +272,44 @@ class MedicationViewModel(
     // Profile Management
     fun createInitialProfile(name: String, relationship: String, colorHex: String) {
         viewModelScope.launch {
-            val profile = UserProfileEntity(
-                name = name.trim(),
-                relationship = relationship,
-                avatarColorHex = colorHex
-            )
-            val id = repository.insertProfile(profile)
-            val created = profile.copy(id = id)
-            _selectedProfile.value = created
+            onboardingPrefs?.edit()?.putBoolean("onboarding_completed", true)?.apply()
+            val cleanName = name.trim().ifBlank { "Mio Profilo" }
+            val existingFirst = repository.getFirstProfile()
+            val targetProfile = if (existingFirst != null && existingFirst.name == "Mio Profilo") {
+                val updated = existingFirst.copy(
+                    name = cleanName,
+                    relationship = relationship,
+                    avatarColorHex = colorHex
+                )
+                repository.updateProfile(updated)
+                repository.assignOrphanedMedicationsToProfile(updated.id, updated.name)
+                updated
+            } else if (existingFirst == null) {
+                val profile = UserProfileEntity(
+                    name = cleanName,
+                    relationship = relationship,
+                    avatarColorHex = colorHex
+                )
+                val id = repository.insertProfile(profile)
+                val created = profile.copy(id = id)
+                repository.assignOrphanedMedicationsToProfile(id, created.name)
+                created
+            } else {
+                val profile = UserProfileEntity(
+                    name = cleanName,
+                    relationship = relationship,
+                    avatarColorHex = colorHex
+                )
+                val id = repository.insertProfile(profile)
+                profile.copy(id = id)
+            }
+            _selectedProfile.value = targetProfile
             _isAllProfilesSelected.value = false
             _showFirstLaunchDialog.value = false
-            repository.assignOrphanedMedicationsToProfile(id, created.name)
+            appContext?.let {
+                WidgetPreferences.setSelectedProfileId(it, targetProfile.id)
+                MiaCuraWidgetUpdater.triggerAsyncUpdate(it)
+            }
         }
     }
 
@@ -251,16 +324,28 @@ class MedicationViewModel(
             val created = profile.copy(id = id)
             _selectedProfile.value = created
             _isAllProfilesSelected.value = false
+            appContext?.let {
+                WidgetPreferences.setSelectedProfileId(it, created.id)
+                MiaCuraWidgetUpdater.triggerAsyncUpdate(it)
+            }
         }
     }
 
     fun selectProfile(profile: UserProfileEntity) {
         _selectedProfile.value = profile
         _isAllProfilesSelected.value = false
+        appContext?.let {
+            WidgetPreferences.setSelectedProfileId(it, profile.id)
+            MiaCuraWidgetUpdater.triggerAsyncUpdate(it)
+        }
     }
 
     fun selectAllProfiles() {
         _isAllProfilesSelected.value = true
+        appContext?.let {
+            WidgetPreferences.setSelectedProfileId(it, 0L)
+            MiaCuraWidgetUpdater.triggerAsyncUpdate(it)
+        }
     }
 
     fun updateProfile(profile: UserProfileEntity) {
@@ -269,6 +354,7 @@ class MedicationViewModel(
             if (_selectedProfile.value?.id == profile.id) {
                 _selectedProfile.value = profile
             }
+            appContext?.let { MiaCuraWidgetUpdater.triggerAsyncUpdate(it) }
         }
     }
 
@@ -278,10 +364,14 @@ class MedicationViewModel(
             if (_selectedProfile.value?.id == profile.id) {
                 val first = repository.getFirstProfile()
                 _selectedProfile.value = first
+                appContext?.let {
+                    WidgetPreferences.setSelectedProfileId(it, first?.id ?: -1L)
+                }
                 if (first == null) {
                     _showFirstLaunchDialog.value = true
                 }
             }
+            appContext?.let { MiaCuraWidgetUpdater.triggerAsyncUpdate(it) }
         }
     }
 
@@ -294,6 +384,7 @@ class MedicationViewModel(
                 scheduledTime = item.timeFormatted,
                 newStatus = newStatus
             )
+            appContext?.let { MiaCuraWidgetUpdater.triggerAsyncUpdate(it) }
         }
     }
 
@@ -316,6 +407,18 @@ class MedicationViewModel(
             updatedWithSched?.schedules?.forEach { schedule ->
                 MedicationAlarmScheduler.scheduleDoseReminder(context, schedule, savedMed)
             }
+            MiaCuraWidgetUpdater.triggerAsyncUpdate(context)
+        }
+    }
+
+    fun updateSingleSchedule(context: Context, schedule: DoseScheduleEntity) {
+        viewModelScope.launch {
+            repository.updateDoseSchedule(schedule)
+            val med = repository.getMedicationById(schedule.medicationId)
+            if (med != null) {
+                MedicationAlarmScheduler.scheduleDoseReminder(context, schedule, med)
+            }
+            MiaCuraWidgetUpdater.triggerAsyncUpdate(context)
         }
     }
 
@@ -326,12 +429,14 @@ class MedicationViewModel(
                 MedicationAlarmScheduler.cancelDoseReminder(context, schedule.id)
             }
             repository.deleteMedication(medication)
+            MiaCuraWidgetUpdater.triggerAsyncUpdate(context)
         }
     }
 
     fun updateStock(medicationId: Long, newStock: Int) {
         viewModelScope.launch {
             repository.updateStock(medicationId, newStock)
+            appContext?.let { MiaCuraWidgetUpdater.triggerAsyncUpdate(it) }
         }
     }
 
@@ -347,7 +452,8 @@ class MedicationViewModel(
             customMemo = item.schedule.customMessage,
             vibrationEnabled = item.schedule.vibrationEnabled,
             soundEnabled = item.schedule.soundEnabled,
-            soundTone = item.schedule.soundTone
+            soundTone = item.schedule.soundTone,
+            snoozeMinutes = item.schedule.snoozeMinutes
         )
     }
 
@@ -359,34 +465,45 @@ class MedicationViewModel(
             medicationId = item.medication.id,
             medicationName = item.medication.name,
             dosage = item.schedule.dosageQuantity,
-            snoozeMinutes = item.schedule.snoozeMinutes
+            snoozeMinutes = item.schedule.snoozeMinutes,
+            soundTone = item.schedule.soundTone
         )
+    }
+
+    private fun resolveActiveProfileId(): Long {
+        return _selectedProfile.value?.id ?: profiles.value.firstOrNull()?.id ?: 1L
     }
 
     // Health items actions
     fun addMeasurement(item: HealthMeasurementEntity) {
-        viewModelScope.launch { repository.addMeasurement(item) }
+        viewModelScope.launch { repository.addMeasurement(item.copy(profileId = resolveActiveProfileId())) }
     }
     fun deleteMeasurement(item: HealthMeasurementEntity) {
         viewModelScope.launch { repository.deleteMeasurement(item) }
     }
 
     fun addAppointment(item: AppointmentEntity) {
-        viewModelScope.launch { repository.addAppointment(item) }
+        viewModelScope.launch {
+            repository.addAppointment(item.copy(profileId = resolveActiveProfileId()))
+            appContext?.let { MiaCuraWidgetUpdater.triggerAsyncUpdate(it) }
+        }
     }
     fun deleteAppointment(item: AppointmentEntity) {
-        viewModelScope.launch { repository.deleteAppointment(item) }
+        viewModelScope.launch {
+            repository.deleteAppointment(item)
+            appContext?.let { MiaCuraWidgetUpdater.triggerAsyncUpdate(it) }
+        }
     }
 
     fun addDoctor(item: DoctorContactEntity) {
-        viewModelScope.launch { repository.addDoctor(item) }
+        viewModelScope.launch { repository.addDoctor(item.copy(profileId = resolveActiveProfileId())) }
     }
     fun deleteDoctor(item: DoctorContactEntity) {
         viewModelScope.launch { repository.deleteDoctor(item) }
     }
 
     fun addDiaryNote(item: DiaryNoteEntity) {
-        viewModelScope.launch { repository.addDiaryNote(item) }
+        viewModelScope.launch { repository.addDiaryNote(item.copy(profileId = resolveActiveProfileId())) }
     }
     fun deleteDiaryNote(item: DiaryNoteEntity) {
         viewModelScope.launch { repository.deleteDiaryNote(item) }
@@ -572,12 +689,15 @@ class MedicationViewModel(
 
 typealias CalendarOffset = Int
 
-class MedicationViewModelFactory(private val repository: MedicationRepository) :
-    ViewModelProvider.Factory {
+class MedicationViewModelFactory(
+    private val repository: MedicationRepository,
+    private val onboardingPrefs: SharedPreferences? = null,
+    private val appContext: Context? = null
+) : ViewModelProvider.Factory {
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         if (modelClass.isAssignableFrom(MedicationViewModel::class.java)) {
             @Suppress("UNCHECKED_CAST")
-            return MedicationViewModel(repository) as T
+            return MedicationViewModel(repository, onboardingPrefs, appContext) as T
         }
         throw IllegalArgumentException("Unknown ViewModel class")
     }

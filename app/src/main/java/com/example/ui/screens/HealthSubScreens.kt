@@ -3,28 +3,33 @@ package com.example.ui.screens
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Call
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Email
@@ -33,12 +38,14 @@ import androidx.compose.material.icons.filled.LocalPharmacy
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MonitorHeart
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -47,8 +54,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,9 +77,45 @@ import com.example.data.model.DiaryNoteEntity
 import com.example.data.model.DoctorContactEntity
 import com.example.data.model.HealthMeasurementEntity
 import com.example.data.model.MedicationWithSchedules
+import com.example.ui.components.SmartTimePickerDialog
+import com.example.ui.theme.PilloraTheme
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
+
+@Composable
+private fun ConfirmDeleteDialog(
+    title: String,
+    message: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val colors = PilloraTheme.colors
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title, fontWeight = FontWeight.Bold) },
+        text = { Text(message, fontSize = 15.sp) },
+        confirmButton = {
+            Button(
+                onClick = onConfirm,
+                colors = ButtonDefaults.buttonColors(containerColor = colors.danger),
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
+                Text("Elimina", color = Color.White, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
+                Text("Annulla", fontSize = 15.sp)
+            }
+        }
+    )
+}
 
 // -------------------------------------------------------------
 // 1. TRACKER DI SALUTE E MISURAZIONI
@@ -84,17 +129,19 @@ fun HealthTrackerScreen(
 ) {
     BackHandler { onBack() }
     var showAddDialog by remember { mutableStateOf(false) }
+    var measurementToDelete by remember { mutableStateOf<HealthMeasurementEntity?>(null) }
+    val colors = PilloraTheme.colors
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF0B131E))
+            .background(MaterialTheme.colorScheme.background)
     ) {
-        SubScreenHeader(title = "Tracker di salute e misurazioni", onBack = onBack)
+        SubScreenHeader(title = "Misurazioni di Salute", onBack = onBack)
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
@@ -102,13 +149,13 @@ fun HealthTrackerScreen(
                     onClick = { showAddDialog = true },
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 50.dp)
                         .testTag("btn_add_measurement"),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Icon(Icons.Default.Add, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Registra nuova misurazione")
+                    Text("Registra nuova misurazione", fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 }
             }
 
@@ -116,7 +163,8 @@ fun HealthTrackerScreen(
                 item {
                     Text(
                         text = "Nessuna misurazione registrata.",
-                        color = Color(0xFF94A3B8),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 15.sp,
                         modifier = Modifier.padding(16.dp)
                     )
                 }
@@ -124,23 +172,28 @@ fun HealthTrackerScreen(
                 items(measurements, key = { it.id }) { item ->
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF16212E)),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                         shape = RoundedCornerShape(14.dp)
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp),
+                                .padding(14.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(42.dp)
+                                    .size(44.dp)
                                     .clip(CircleShape)
-                                    .background(Color(0xFF0284C7).copy(alpha = 0.2f)),
+                                    .background(MaterialTheme.colorScheme.primaryContainer),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Default.MonitorHeart, contentDescription = null, tint = Color(0xFF38BDF8))
+                                Icon(
+                                    Icons.Default.MonitorHeart,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary
+                                )
                             }
                             Spacer(modifier = Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
@@ -151,18 +204,21 @@ fun HealthTrackerScreen(
                                 }
                                 Text(
                                     text = "${item.type}: $valueText",
-                                    color = Color.White,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     fontWeight = FontWeight.Bold,
-                                    fontSize = 16.sp
+                                    fontSize = 17.sp
                                 )
                                 val dateStr = SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.ITALIAN).format(Date(item.timestamp))
-                                Text(dateStr, color = Color(0xFF94A3B8), fontSize = 12.sp)
+                                Text(dateStr, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                                 if (item.note.isNotBlank()) {
-                                    Text(item.note, color = Color(0xFFCBD5E1), fontSize = 12.sp)
+                                    Text(item.note, color = MaterialTheme.colorScheme.onSurface, fontSize = 13.sp)
                                 }
                             }
-                            IconButton(onClick = { onDeleteMeasurement(item) }) {
-                                Icon(Icons.Default.Delete, contentDescription = "Elimina", tint = Color(0xFF64748B))
+                            IconButton(
+                                onClick = { measurementToDelete = item },
+                                modifier = Modifier.size(48.dp)
+                            ) {
+                                Icon(Icons.Default.Delete, contentDescription = "Elimina misurazione", tint = colors.danger)
                             }
                         }
                     }
@@ -180,8 +236,21 @@ fun HealthTrackerScreen(
             }
         )
     }
+
+    measurementToDelete?.let { item ->
+        ConfirmDeleteDialog(
+            title = "Eliminare misurazione?",
+            message = "Vuoi eliminare la misurazione di ${item.type}?",
+            onConfirm = {
+                onDeleteMeasurement(item)
+                measurementToDelete = null
+            },
+            onDismiss = { measurementToDelete = null }
+        )
+    }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AddMeasurementDialog(
     onDismiss: () -> Unit,
@@ -197,18 +266,27 @@ private fun AddMeasurementDialog(
         title = { Text("Nuova misurazione", fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     listOf("PRESSIONE", "GLICEMIA", "BATTITI", "PESO").forEach { t ->
                         FilterChip(
                             selected = type == t,
                             onClick = {
                                 type = t
-                                if (t == "GLICEMIA") { val1 = "95"; val2 = "" }
-                                else if (t == "BATTITI") { val1 = "72"; val2 = "" }
-                                else if (t == "PESO") { val1 = "65"; val2 = "" }
-                                else { val1 = "120"; val2 = "80" }
+                                when (t) {
+                                    "GLICEMIA" -> { val1 = "95"; val2 = "" }
+                                    "BATTITI" -> { val1 = "72"; val2 = "" }
+                                    "PESO" -> { val1 = "65"; val2 = "" }
+                                    else -> { val1 = "120"; val2 = "80" }
+                                }
                             },
-                            label = { Text(t, fontSize = 11.sp) }
+                            label = { Text(t, fontSize = 12.sp, fontWeight = FontWeight.SemiBold) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = MaterialTheme.colorScheme.primary,
+                                selectedLabelColor = MaterialTheme.colorScheme.onPrimary
+                            )
                         )
                     }
                 }
@@ -238,29 +316,34 @@ private fun AddMeasurementDialog(
             }
         },
         confirmButton = {
-            Button(onClick = {
-                val unit = when (type) {
-                    "PRESSIONE" -> "mmHg"
-                    "GLICEMIA" -> "mg/dL"
-                    "BATTITI" -> "bpm"
-                    "PESO" -> "kg"
-                    else -> ""
-                }
-                onConfirm(
-                    HealthMeasurementEntity(
-                        type = type,
-                        valuePrimary = val1.toFloatOrNull() ?: 0f,
-                        valueSecondary = if (type == "PRESSIONE") val2.toFloatOrNull() else null,
-                        unit = unit,
-                        note = note
+            Button(
+                onClick = {
+                    val unit = when (type) {
+                        "PRESSIONE" -> "mmHg"
+                        "GLICEMIA" -> "mg/dL"
+                        "BATTITI" -> "bpm"
+                        "PESO" -> "kg"
+                        else -> ""
+                    }
+                    onConfirm(
+                        HealthMeasurementEntity(
+                            type = type,
+                            valuePrimary = val1.toFloatOrNull() ?: 0f,
+                            valueSecondary = if (type == "PRESSIONE") val2.toFloatOrNull() else null,
+                            unit = unit,
+                            note = note
+                        )
                     )
-                )
-            }) {
-                Text("Salva")
+                },
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
+                Text("Salva", fontSize = 15.sp, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Annulla") }
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text("Annulla", fontSize = 15.sp)
+            }
         }
     )
 }
@@ -268,6 +351,7 @@ private fun AddMeasurementDialog(
 // -------------------------------------------------------------
 // 2. APPUNTAMENTI
 // -------------------------------------------------------------
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppointmentsScreen(
     appointments: List<AppointmentEntity>,
@@ -277,17 +361,19 @@ fun AppointmentsScreen(
 ) {
     BackHandler { onBack() }
     var showDialog by remember { mutableStateOf(false) }
+    var appointmentToDelete by remember { mutableStateOf<AppointmentEntity?>(null) }
+    val colors = PilloraTheme.colors
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF0B131E))
+            .background(MaterialTheme.colorScheme.background)
     ) {
         SubScreenHeader(title = "Appuntamenti Medici", onBack = onBack)
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
@@ -295,13 +381,13 @@ fun AppointmentsScreen(
                     onClick = { showDialog = true },
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 50.dp)
                         .testTag("btn_add_appointment"),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Icon(Icons.Default.Add, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Aggiungi nuovo appuntamento")
+                    Text("Aggiungi nuovo appuntamento", fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 }
             }
 
@@ -309,7 +395,8 @@ fun AppointmentsScreen(
                 item {
                     Text(
                         text = "Nessun appuntamento in programma.",
-                        color = Color(0xFF94A3B8),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 15.sp,
                         modifier = Modifier.padding(16.dp)
                     )
                 }
@@ -317,10 +404,11 @@ fun AppointmentsScreen(
                 items(appointments, key = { it.id }) { item ->
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF16212E)),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                         shape = RoundedCornerShape(14.dp)
                     ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
+                        Column(modifier = Modifier.padding(14.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
@@ -328,34 +416,51 @@ fun AppointmentsScreen(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = item.title,
-                                        color = Color.White,
+                                        color = MaterialTheme.colorScheme.onSurface,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 17.sp
                                     )
-                                    Text(
-                                        text = item.doctorOrSpecialty,
-                                        color = Color(0xFF38BDF8),
-                                        fontSize = 14.sp
+                                    if (item.doctorOrSpecialty.isNotBlank()) {
+                                        Text(
+                                            text = item.doctorOrSpecialty,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                                IconButton(
+                                    onClick = { appointmentToDelete = item },
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Icon(
+                                        Icons.Default.Delete,
+                                        contentDescription = "Elimina appuntamento",
+                                        tint = colors.danger
                                     )
                                 }
-                                IconButton(onClick = { onDeleteAppointment(item) }) {
-                                    Icon(Icons.Default.Delete, contentDescription = null, tint = Color(0xFF64748B))
-                                }
                             }
-                            Spacer(modifier = Modifier.height(8.dp))
-                            val dateStr = SimpleDateFormat("EEEE dd MMMM yyyy, HH:mm", Locale.ITALIAN).format(Date(item.timestamp))
-                            Text(dateStr, color = Color(0xFF94A3B8), fontSize = 13.sp)
+                            Spacer(modifier = Modifier.height(6.dp))
+                            val dateStr = SimpleDateFormat("EEEE dd MMMM yyyy, HH:mm", Locale.ITALIAN)
+                                .format(Date(item.timestamp))
+                                .replaceFirstChar { it.uppercase() }
+                            Text(dateStr, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                             if (item.location.isNotBlank()) {
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(Icons.Default.LocationOn, contentDescription = null, tint = Color(0xFF64748B), modifier = Modifier.size(14.dp))
+                                    Icon(
+                                        Icons.Default.LocationOn,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(16.dp)
+                                    )
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text(item.location, color = Color(0xFFCBD5E1), fontSize = 13.sp)
+                                    Text(item.location, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
                                 }
                             }
                             if (item.notes.isNotBlank()) {
                                 Spacer(modifier = Modifier.height(6.dp))
-                                Text(item.notes, color = Color(0xFF94A3B8), fontSize = 12.sp)
+                                Text(item.notes, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                             }
                         }
                     }
@@ -370,14 +475,118 @@ fun AppointmentsScreen(
         var location by remember { mutableStateOf("") }
         var notes by remember { mutableStateOf("") }
 
+        val defaultUtcMillis = remember {
+            val localTomorrow = Calendar.getInstance().apply { add(Calendar.DAY_OF_MONTH, 1) }
+            Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+                clear()
+                set(
+                    localTomorrow.get(Calendar.YEAR),
+                    localTomorrow.get(Calendar.MONTH),
+                    localTomorrow.get(Calendar.DAY_OF_MONTH)
+                )
+            }.timeInMillis
+        }
+        var selectedDateUtcMillis by remember { mutableStateOf(defaultUtcMillis) }
+        var selectedHour by remember { mutableStateOf(9) }
+        var selectedMinute by remember { mutableStateOf(0) }
+        var showDatePicker by remember { mutableStateOf(false) }
+        var showTimePicker by remember { mutableStateOf(false) }
+
+        val combinedTimestamp = remember(selectedDateUtcMillis, selectedHour, selectedMinute) {
+            val utcCal = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
+                timeInMillis = selectedDateUtcMillis
+            }
+            Calendar.getInstance().apply {
+                set(Calendar.YEAR, utcCal.get(Calendar.YEAR))
+                set(Calendar.MONTH, utcCal.get(Calendar.MONTH))
+                set(Calendar.DAY_OF_MONTH, utcCal.get(Calendar.DAY_OF_MONTH))
+                set(Calendar.HOUR_OF_DAY, selectedHour)
+                set(Calendar.MINUTE, selectedMinute)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }.timeInMillis
+        }
+
+        val formattedDate = remember(combinedTimestamp) {
+            SimpleDateFormat("EEE dd MMM yyyy", Locale.ITALIAN)
+                .format(Date(combinedTimestamp))
+                .replaceFirstChar { it.uppercase() }
+        }
+        val formattedTime = String.format("%02d:%02d", selectedHour, selectedMinute)
+
         AlertDialog(
             onDismissRequest = { showDialog = false },
             title = { Text("Nuovo Appuntamento", fontWeight = FontWeight.Bold) },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Titolo visita / esame") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = doctor, onValueChange = { doctor = it }, label = { Text("Medico / Reparto") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = location, onValueChange = { location = it }, label = { Text("Luogo / Struttura") }, modifier = Modifier.fillMaxWidth())
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    OutlinedTextField(
+                        value = title,
+                        onValueChange = { title = it },
+                        label = { Text("Titolo visita / esame *") },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("appointment_title_input"),
+                        singleLine = true
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { showDatePicker = true },
+                            modifier = Modifier
+                                .weight(1.4f)
+                                .heightIn(min = 48.dp)
+                                .testTag("btn_pick_appointment_date"),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.CalendarToday,
+                                contentDescription = "Scegli data",
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = formattedDate,
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1
+                            )
+                        }
+
+                        OutlinedButton(
+                            onClick = { showTimePicker = true },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .testTag("btn_pick_appointment_time"),
+                            shape = RoundedCornerShape(10.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 12.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.Schedule,
+                                contentDescription = "Scegli ora",
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = formattedTime,
+                                fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    OutlinedTextField(value = doctor, onValueChange = { doctor = it }, label = { Text("Medico / Reparto") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                    OutlinedTextField(value = location, onValueChange = { location = it }, label = { Text("Luogo / Struttura") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                     OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Note o raccomandazioni") }, modifier = Modifier.fillMaxWidth())
                 }
             },
@@ -387,24 +596,80 @@ fun AppointmentsScreen(
                         if (title.isNotBlank()) {
                             onAddAppointment(
                                 AppointmentEntity(
-                                    title = title,
-                                    doctorOrSpecialty = doctor,
-                                    timestamp = System.currentTimeMillis() + 86400000L * 3, // In 3 days default
-                                    location = location,
-                                    notes = notes
+                                    title = title.trim(),
+                                    doctorOrSpecialty = doctor.trim(),
+                                    timestamp = combinedTimestamp,
+                                    location = location.trim(),
+                                    notes = notes.trim()
                                 )
                             )
                             showDialog = false
                         }
                     },
-                    enabled = title.isNotBlank()
+                    enabled = title.isNotBlank(),
+                    modifier = Modifier
+                        .heightIn(min = 48.dp)
+                        .testTag("btn_save_appointment")
                 ) {
-                    Text("Salva")
+                    Text("Salva", fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDialog = false }) { Text("Annulla") }
+                TextButton(onClick = { showDialog = false }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text("Annulla", fontSize = 15.sp)
+                }
             }
+        )
+
+        if (showDatePicker) {
+            val datePickerState = rememberDatePickerState(initialSelectedDateMillis = selectedDateUtcMillis)
+            DatePickerDialog(
+                onDismissRequest = { showDatePicker = false },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            datePickerState.selectedDateMillis?.let { selectedDateUtcMillis = it }
+                            showDatePicker = false
+                        },
+                        modifier = Modifier.heightIn(min = 48.dp)
+                    ) {
+                        Text("Conferma")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showDatePicker = false }, modifier = Modifier.heightIn(min = 48.dp)) {
+                        Text("Annulla")
+                    }
+                }
+            ) {
+                DatePicker(state = datePickerState)
+            }
+        }
+
+        if (showTimePicker) {
+            SmartTimePickerDialog(
+                title = "Seleziona orario visita",
+                currentHour = selectedHour,
+                currentMinute = selectedMinute,
+                onDismiss = { showTimePicker = false },
+                onConfirm = { h, m ->
+                    selectedHour = h
+                    selectedMinute = m
+                    showTimePicker = false
+                }
+            )
+        }
+    }
+
+    appointmentToDelete?.let { item ->
+        ConfirmDeleteDialog(
+            title = "Eliminare appuntamento?",
+            message = "Vuoi eliminare \"${item.title}\"?",
+            onConfirm = {
+                onDeleteAppointment(item)
+                appointmentToDelete = null
+            },
+            onDismiss = { appointmentToDelete = null }
         )
     }
 }
@@ -422,17 +687,19 @@ fun DoctorsScreen(
     BackHandler { onBack() }
     val context = LocalContext.current
     var showDialog by remember { mutableStateOf(false) }
+    var doctorToDelete by remember { mutableStateOf<DoctorContactEntity?>(null) }
+    val colors = PilloraTheme.colors
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF0B131E))
+            .background(MaterialTheme.colorScheme.background)
     ) {
         SubScreenHeader(title = "Rubrica Medici", onBack = onBack)
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
@@ -440,13 +707,13 @@ fun DoctorsScreen(
                     onClick = { showDialog = true },
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 50.dp)
                         .testTag("btn_add_doctor"),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Icon(Icons.Default.Add, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Aggiungi medico curante")
+                    Text("Aggiungi medico curante", fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 }
             }
 
@@ -454,7 +721,8 @@ fun DoctorsScreen(
                 item {
                     Text(
                         text = "Nessun contatto medico registrato.",
-                        color = Color(0xFF94A3B8),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 15.sp,
                         modifier = Modifier.padding(16.dp)
                     )
                 }
@@ -462,30 +730,34 @@ fun DoctorsScreen(
                 items(doctors, key = { it.id }) { doc ->
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF16212E)),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                         shape = RoundedCornerShape(14.dp)
                     ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
+                        Column(modifier = Modifier.padding(14.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(40.dp)
+                                        .size(44.dp)
                                         .clip(CircleShape)
-                                        .background(Color(0xFF10B981).copy(alpha = 0.2f)),
+                                        .background(colors.successContainer),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(Icons.Default.Person, contentDescription = null, tint = Color(0xFF34D399))
+                                    Icon(Icons.Default.Person, contentDescription = null, tint = colors.success)
                                 }
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(doc.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                                    Text(doc.specialty, color = Color(0xFF94A3B8), fontSize = 13.sp)
+                                    Text(doc.name, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                                    Text(doc.specialty, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
                                 }
-                                IconButton(onClick = { onDeleteDoctor(doc) }) {
-                                    Icon(Icons.Default.Delete, contentDescription = null, tint = Color(0xFF64748B))
+                                IconButton(
+                                    onClick = { doctorToDelete = doc },
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Icon(Icons.Default.Delete, contentDescription = "Elimina medico", tint = colors.danger)
                                 }
                             }
 
@@ -496,16 +768,23 @@ fun DoctorsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
                                 if (doc.phone.isNotBlank()) {
-                                    OutlinedButton(
+                                    Button(
                                         onClick = {
                                             val dialIntent = Intent(Intent.ACTION_DIAL, Uri.parse("tel:${doc.phone}"))
                                             context.startActivity(dialIntent)
                                         },
-                                        modifier = Modifier.weight(1f)
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = colors.success,
+                                            contentColor = Color.White
+                                        ),
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
                                     ) {
-                                        Icon(Icons.Default.Call, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Icon(Icons.Default.Call, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Chiama", fontSize = 13.sp)
+                                        Text("Chiama", fontSize = 15.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
                                 if (doc.email.isNotBlank()) {
@@ -514,17 +793,20 @@ fun DoctorsScreen(
                                             val emailIntent = Intent(Intent.ACTION_SENDTO, Uri.parse("mailto:${doc.email}"))
                                             context.startActivity(emailIntent)
                                         },
-                                        modifier = Modifier.weight(1f)
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .heightIn(min = 48.dp)
                                     ) {
-                                        Icon(Icons.Default.Email, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Icon(Icons.Default.Email, contentDescription = null, modifier = Modifier.size(18.dp))
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text("Email", fontSize = 13.sp)
+                                        Text("Email", fontSize = 15.sp, fontWeight = FontWeight.Bold)
                                     }
                                 }
                             }
                             if (doc.notes.isNotBlank()) {
                                 Spacer(modifier = Modifier.height(8.dp))
-                                Text(doc.notes, color = Color(0xFFCBD5E1), fontSize = 12.sp)
+                                Text(doc.notes, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                             }
                         }
                     }
@@ -560,14 +842,29 @@ fun DoctorsScreen(
                             showDialog = false
                         }
                     },
-                    enabled = name.isNotBlank()
+                    enabled = name.isNotBlank(),
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text("Salva")
+                    Text("Salva", fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDialog = false }) { Text("Annulla") }
+                TextButton(onClick = { showDialog = false }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text("Annulla", fontSize = 15.sp)
+                }
             }
+        )
+    }
+
+    doctorToDelete?.let { doc ->
+        ConfirmDeleteDialog(
+            title = "Eliminare contatto?",
+            message = "Vuoi rimuovere ${doc.name} dalla rubrica medici?",
+            onConfirm = {
+                onDeleteDoctor(doc)
+                doctorToDelete = null
+            },
+            onDismiss = { doctorToDelete = null }
         )
     }
 }
@@ -584,17 +881,19 @@ fun DiaryNotesScreen(
 ) {
     BackHandler { onBack() }
     var showDialog by remember { mutableStateOf(false) }
+    var noteToDelete by remember { mutableStateOf<DiaryNoteEntity?>(null) }
+    val colors = PilloraTheme.colors
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF0B131E))
+            .background(MaterialTheme.colorScheme.background)
     ) {
-        SubScreenHeader(title = "Note del diario & Sintomi", onBack = onBack)
+        SubScreenHeader(title = "Note del Diario & Sintomi", onBack = onBack)
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
@@ -602,13 +901,13 @@ fun DiaryNotesScreen(
                     onClick = { showDialog = true },
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 50.dp)
                         .testTag("btn_add_diary_note"),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
                     shape = RoundedCornerShape(12.dp)
                 ) {
                     Icon(Icons.Default.Add, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Nuova nota clinica o sintomo")
+                    Text("Nuova nota o sintomo", fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 }
             }
 
@@ -616,7 +915,8 @@ fun DiaryNotesScreen(
                 item {
                     Text(
                         text = "Nessuna annotazione nel diario.",
-                        color = Color(0xFF94A3B8),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 15.sp,
                         modifier = Modifier.padding(16.dp)
                     )
                 }
@@ -624,33 +924,37 @@ fun DiaryNotesScreen(
                 items(notes, key = { it.id }) { item ->
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF16212E)),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                         shape = RoundedCornerShape(14.dp)
                     ) {
-                        Column(modifier = Modifier.padding(16.dp)) {
+                        Column(modifier = Modifier.padding(14.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(item.title, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                                    Text("Umore: ${item.mood}", color = Color(0xFF38BDF8), fontSize = 12.sp)
+                                    Text(item.title, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                                    Text("Umore: ${item.mood}", color = MaterialTheme.colorScheme.primary, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                                 }
-                                IconButton(onClick = { onDeleteNote(item) }) {
-                                    Icon(Icons.Default.Delete, contentDescription = null, tint = Color(0xFF64748B))
+                                IconButton(
+                                    onClick = { noteToDelete = item },
+                                    modifier = Modifier.size(48.dp)
+                                ) {
+                                    Icon(Icons.Default.Delete, contentDescription = "Elimina nota", tint = colors.danger)
                                 }
                             }
                             if (item.symptoms.isNotBlank()) {
                                 Spacer(modifier = Modifier.height(4.dp))
-                                Text("Sintomi: ${item.symptoms}", color = Color(0xFFFBBF24), fontSize = 13.sp)
+                                Text("Sintomi: ${item.symptoms}", color = colors.warning, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                             }
                             if (item.content.isNotBlank()) {
                                 Spacer(modifier = Modifier.height(6.dp))
-                                Text(item.content, color = Color(0xFFCBD5E1), fontSize = 13.sp)
+                                Text(item.content, color = MaterialTheme.colorScheme.onSurface, fontSize = 14.sp)
                             }
                             Spacer(modifier = Modifier.height(6.dp))
                             val dateStr = SimpleDateFormat("dd MMM yyyy, HH:mm", Locale.ITALIAN).format(Date(item.timestamp))
-                            Text(dateStr, color = Color(0xFF64748B), fontSize = 11.sp)
+                            Text(dateStr, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                         }
                     }
                 }
@@ -669,10 +973,10 @@ fun DiaryNotesScreen(
             title = { Text("Aggiungi Nota al Diario", fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Titolo") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = mood, onValueChange = { mood = it }, label = { Text("Umore / Stato (es. Ottimo, Stanco)") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = symptoms, onValueChange = { symptoms = it }, label = { Text("Eventuali sintomi riscontrati") }, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = content, onValueChange = { content = it }, label = { Text("Descrizione dettagliata") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
+                    OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Titolo *") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = mood, onValueChange = { mood = it }, label = { Text("Come ti senti (es. Bene, Stanco)") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = symptoms, onValueChange = { symptoms = it }, label = { Text("Eventuali sintomi") }, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = content, onValueChange = { content = it }, label = { Text("Descrizione") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
                 }
             },
             confirmButton = {
@@ -692,14 +996,29 @@ fun DiaryNotesScreen(
                             showDialog = false
                         }
                     },
-                    enabled = title.isNotBlank()
+                    enabled = title.isNotBlank(),
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text("Salva")
+                    Text("Salva", fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showDialog = false }) { Text("Annulla") }
+                TextButton(onClick = { showDialog = false }, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text("Annulla", fontSize = 15.sp)
+                }
             }
+        )
+    }
+
+    noteToDelete?.let { item ->
+        ConfirmDeleteDialog(
+            title = "Eliminare nota?",
+            message = "Vuoi eliminare \"${item.title}\" dal diario?",
+            onConfirm = {
+                onDeleteNote(item)
+                noteToDelete = null
+            },
+            onDismiss = { noteToDelete = null }
         )
     }
 }
@@ -714,24 +1033,25 @@ fun StockRefillScreen(
     onBack: () -> Unit
 ) {
     BackHandler { onBack() }
+    val colors = PilloraTheme.colors
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF0B131E))
+            .background(MaterialTheme.colorScheme.background)
     ) {
         SubScreenHeader(title = "Ricariche & Scorte", onBack = onBack)
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(14.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
                 Text(
-                    text = "Tieni traccia delle pillole rimanenti per non restare mai senza scorte:",
-                    color = Color(0xFF94A3B8),
-                    fontSize = 13.sp
+                    text = "Aggiorna le confezioni in casa per ricevere avvisi prima che finiscano:",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 14.sp
                 )
             }
 
@@ -741,26 +1061,30 @@ fun StockRefillScreen(
 
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF16212E)),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(
+                        1.dp,
+                        if (isLow) colors.warning else MaterialTheme.colorScheme.outline
+                    ),
                     shape = RoundedCornerShape(14.dp)
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
+                    Column(modifier = Modifier.padding(14.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
-                                Text(med.name, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                                Text("${med.dosage} • ${med.type.displayName}", color = Color(0xFF94A3B8), fontSize = 13.sp)
+                                Text(med.name, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold, fontSize = 18.sp)
+                                Text("${med.dosage} • ${med.type.displayName}", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 14.sp)
                             }
                             if (isLow) {
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(8.dp))
-                                        .background(Color(0xFF78350F))
-                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                        .background(colors.warningContainer)
+                                        .padding(horizontal = 10.dp, vertical = 5.dp)
                                 ) {
-                                    Text("Scorta bassa!", color = Color(0xFFFBBF24), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                    Text("Scorta bassa", color = colors.onWarningContainer, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -774,17 +1098,23 @@ fun StockRefillScreen(
                         ) {
                             Text(
                                 text = "Rimanenti: ${med.stockRemaining}",
-                                fontSize = 16.sp,
+                                fontSize = 17.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (isLow) Color(0xFFF59E0B) else Color(0xFF38BDF8)
+                                color = if (isLow) colors.warning else MaterialTheme.colorScheme.primary
                             )
 
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                OutlinedButton(onClick = { onUpdateStock(med.id, med.stockRemaining + 10) }) {
-                                    Text("+10")
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = { onUpdateStock(med.id, med.stockRemaining + 10) },
+                                    modifier = Modifier.heightIn(min = 48.dp)
+                                ) {
+                                    Text("+10", fontSize = 14.sp, fontWeight = FontWeight.Bold)
                                 }
-                                OutlinedButton(onClick = { onUpdateStock(med.id, med.stockRemaining + 30) }) {
-                                    Text("+30 (Confezione)")
+                                Button(
+                                    onClick = { onUpdateStock(med.id, med.stockRemaining + 30) },
+                                    modifier = Modifier.heightIn(min = 48.dp)
+                                ) {
+                                    Text("+30", fontSize = 14.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
@@ -800,23 +1130,34 @@ fun SubScreenHeader(
     title: String,
     onBack: () -> Unit
 ) {
+    val colors = PilloraTheme.colors
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(Color(0xFF0F2033))
-            .padding(horizontal = 6.dp, vertical = 6.dp),
+            .background(colors.headerBg)
+            .padding(horizontal = 6.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        IconButton(onClick = onBack, modifier = Modifier.testTag("subscreen_back_btn")) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Indietro", tint = Color.White)
+        IconButton(
+            onClick = onBack,
+            modifier = Modifier
+                .size(48.dp)
+                .testTag("subscreen_back_btn")
+        ) {
+            Icon(
+                Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = "Indietro",
+                tint = colors.headerOnBg,
+                modifier = Modifier.size(24.dp)
+            )
         }
-        Spacer(modifier = Modifier.width(4.dp))
+        Spacer(modifier = Modifier.width(6.dp))
         Text(
             text = title,
-            style = MaterialTheme.typography.titleMedium.copy(
+            style = MaterialTheme.typography.titleLarge.copy(
                 fontWeight = FontWeight.Bold,
-                color = Color.White,
-                fontSize = 16.sp
+                color = colors.headerOnBg,
+                fontSize = 19.sp
             )
         )
     }
@@ -829,31 +1170,27 @@ fun BackupInfoScreen(
 ) {
     BackHandler { onBack() }
     val context = LocalContext.current
+    val colors = PilloraTheme.colors
 
     val alarmManager = remember { context.getSystemService(android.content.Context.ALARM_SERVICE) as android.app.AlarmManager }
     val powerManager = remember { context.getSystemService(android.content.Context.POWER_SERVICE) as android.os.PowerManager }
 
-    var isExactAlarmAllowed by remember {
-        mutableStateOf(
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                alarmManager.canScheduleExactAlarms()
-            } else {
-                true
-            }
-        )
+    val isExactAlarmAllowed = remember {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            alarmManager.canScheduleExactAlarms()
+        } else {
+            true
+        }
     }
 
-    var isBatteryOptIgnored by remember {
-        mutableStateOf(
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
-                powerManager.isIgnoringBatteryOptimizations(context.packageName)
-            } else {
-                true
-            }
-        )
+    val isBatteryOptIgnored = remember {
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+            powerManager.isIgnoringBatteryOptimizations(context.packageName)
+        } else {
+            true
+        }
     }
 
-    // Security PIN State
     val prefs = remember { context.getSharedPreferences("med_security_prefs", android.content.Context.MODE_PRIVATE) }
     var pinEnabled by remember { mutableStateOf(prefs.getBoolean("pin_enabled", false)) }
     var showPinDialog by remember { mutableStateOf(false) }
@@ -861,75 +1198,73 @@ fun BackupInfoScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF0B131E))
+            .background(MaterialTheme.colorScheme.background)
     ) {
-        SubScreenHeader(title = "Affidabilità, Sicurezza & Backup", onBack = onBack)
+        SubScreenHeader(title = "Sicurezza & Backup", onBack = onBack)
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            contentPadding = PaddingValues(14.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // ========================================================
-            // SECTION 1: AFFIDABILITÀ ALLARMI & FORZA IN BACKGROUND
-            // ========================================================
+            // SECTION 1: AFFIDABILITÀ ALLARMI
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF16212E)),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                     shape = RoundedCornerShape(16.dp)
                 ) {
-                    Column(modifier = Modifier.padding(18.dp)) {
+                    Column(modifier = Modifier.padding(16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
                                 modifier = Modifier
                                     .size(42.dp)
                                     .clip(CircleShape)
-                                    .background(Color(0xFF0284C7).copy(alpha = 0.2f)),
+                                    .background(MaterialTheme.colorScheme.primaryContainer),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Default.MonitorHeart, contentDescription = null, tint = Color(0xFF38BDF8))
+                                Icon(Icons.Default.MonitorHeart, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             }
                             Spacer(modifier = Modifier.width(12.dp))
                             Column {
                                 Text(
-                                    text = "Forza Promemoria & Affidabilità",
-                                    color = Color.White,
+                                    text = "Affidabilità Sveglie",
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 17.sp
                                 )
                                 Text(
-                                    text = "Sveglie esatte e protezione dai blocchi Android",
-                                    color = Color(0xFF38BDF8),
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium
+                                    text = "Promemoria puntuali anche a schermo spento",
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontSize = 13.sp
                                 )
                             }
                         }
 
                         Spacer(modifier = Modifier.height(14.dp))
 
-                        // Status Badge 1: Sveglie esatte (Exact Alarms)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(Color(0xFF0F2033))
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Sveglia esatta di sistema (RTC_WAKEUP)",
-                                    color = Color.White,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 13.sp
+                                    text = "Sveglie esatte",
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp
                                 )
                                 Text(
-                                    text = if (isExactAlarmAllowed) "✓ Autorizzato: suona al secondo esatto" else "⚠ Limitato dal sistema",
-                                    color = if (isExactAlarmAllowed) Color(0xFF34D399) else Color(0xFFFBBF24),
-                                    fontSize = 11.sp
+                                    text = if (isExactAlarmAllowed) "Attive: suona all'orario preciso" else "Limitato dal sistema",
+                                    color = if (isExactAlarmAllowed) colors.success else colors.warning,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
                                 )
                             }
                             if (!isExactAlarmAllowed && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
@@ -940,42 +1275,40 @@ fun BackupInfoScreen(
                                                 data = Uri.parse("package:${context.packageName}")
                                             }
                                             context.startActivity(intent)
-                                        } catch (e: Exception) {
+                                        } catch (_: Exception) {
                                             android.widget.Toast.makeText(context, "Impossibile aprire impostazioni sveglia", android.widget.Toast.LENGTH_SHORT).show()
                                         }
                                     },
-                                    shape = RoundedCornerShape(8.dp),
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                    modifier = Modifier.height(30.dp)
+                                    modifier = Modifier.heightIn(min = 44.dp)
                                 ) {
-                                    Text("Attiva", fontSize = 11.sp, color = Color(0xFF38BDF8))
+                                    Text("Attiva", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
 
                         Spacer(modifier = Modifier.height(8.dp))
 
-                        // Status Badge 2: Batteria e Doze Mode
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(Color(0xFF0F2033))
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(MaterialTheme.colorScheme.surfaceVariant)
+                                .padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = "Protezione Risparmio Batteria (Anti-Doze)",
-                                    color = Color.White,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontSize = 13.sp
+                                    text = "Risparmio batteria",
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 14.sp
                                 )
                                 Text(
-                                    text = if (isBatteryOptIgnored) "✓ Senza restrizioni: nessuna interruzione" else "⚠ Batteria ottimizzata: potrebbe ritardare notifiche a schermo spento",
-                                    color = if (isBatteryOptIgnored) Color(0xFF34D399) else Color(0xFFFBBF24),
-                                    fontSize = 11.sp
+                                    text = if (isBatteryOptIgnored) "Senza restrizioni" else "Ottimizzato: può ritardare gli avvisi",
+                                    color = if (isBatteryOptIgnored) colors.success else colors.warning,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
                                 )
                             }
                             if (!isBatteryOptIgnored && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
@@ -986,127 +1319,66 @@ fun BackupInfoScreen(
                                                 data = Uri.parse("package:${context.packageName}")
                                             }
                                             context.startActivity(intent)
-                                        } catch (e: Exception) {
+                                        } catch (_: Exception) {
                                             try {
                                                 val intent = Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
                                                 context.startActivity(intent)
-                                            } catch (ex: Exception) {
+                                            } catch (_: Exception) {
                                                 android.widget.Toast.makeText(context, "Impostazioni batteria non accessibili", android.widget.Toast.LENGTH_SHORT).show()
                                             }
                                         }
                                     },
-                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
-                                    shape = RoundedCornerShape(8.dp),
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                    modifier = Modifier.height(30.dp)
+                                    modifier = Modifier.heightIn(min = 44.dp)
                                 ) {
-                                    Text("Consenti", fontSize = 11.sp)
+                                    Text("Consenti", fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        Text(
-                            text = "🛡 Come garantisce l'app le notifiche anche se chiusa:\n" +
-                                    "1. Sveglia Hardware RTC: L'app usa 'AlarmManager.setExactAndAllowWhileIdle' che risveglia il telefono dal sonno profondo (Doze Mode).\n" +
-                                    "2. Riavvio e Aggiornamenti: Al riavvio del telefono o all'aggiornamento dell'app, il componente BootReceiver riprogramma automaticamente tutte le sveglie attive dal database.\n" +
-                                    "3. Canali con Priorità Massima: Notifiche categorizzate come ALLARMI con illuminazione schermo e vibrazione.",
-                            color = Color(0xFFCBD5E1),
-                            fontSize = 12.sp,
-                            lineHeight = 18.sp
-                        )
                     }
                 }
             }
 
-            // ========================================================
-            // SECTION 2: RISPOSTA AGGIORNAMENTO VS REINSTALLAZIONE
-            // ========================================================
+            // SECTION 2: PROTEZIONE PIN
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF1E2836)),
-                    shape = RoundedCornerShape(16.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.5f))
-                ) {
-                    Column(modifier = Modifier.padding(18.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFF10B981).copy(alpha = 0.2f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(Icons.Default.LocalPharmacy, contentDescription = null, tint = Color(0xFF34D399), modifier = Modifier.size(20.dp))
-                            }
-                            Spacer(modifier = Modifier.width(10.dp))
-                            Text(
-                                text = "FAQ: Perdo i dati se aggiorno l'app?",
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 16.sp
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        Text(
-                            text = "🟢 SE AGGIORNI L'APP (Installando la nuova versione sopra quella esistente):\n" +
-                                    "➡ NON PERDI NULLA! Tutti i farmaci registrati, le scadenze (anche quelle a 28 giorni), lo storico delle assunzioni, le misurazioni e i profili rimangono salvati al 100% nel database interno SQLite/Room di Android.\n\n" +
-                                    "🔴 SE INVECE DISINSTALLI L'APP PRIMA DI REINSTALLARLA:\n" +
-                                    "➡ Android rimuove i file locali dell'app. Tuttavia, con il Backup Google Drive attivo (sotto) e la funzione di esportazione manuale, puoi recuperare immediatamente l'intero piano terapeutico.",
-                            color = Color(0xFFE2E8F0),
-                            fontSize = 13.sp,
-                            lineHeight = 19.sp
-                        )
-                    }
-                }
-            }
-
-            // ========================================================
-            // SECTION 3: PROTEZIONE DATI PERSONALI & PIN
-            // ========================================================
-            item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF16212E)),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                     shape = RoundedCornerShape(16.dp)
                 ) {
-                    Column(modifier = Modifier.padding(18.dp)) {
+                    Column(modifier = Modifier.padding(16.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                                 Box(
                                     modifier = Modifier
-                                        .size(36.dp)
+                                        .size(40.dp)
                                         .clip(CircleShape)
-                                        .background(Color(0xFF8B5CF6).copy(alpha = 0.2f)),
+                                        .background(Color(0xFF7C3AED).copy(alpha = 0.15f)),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Icon(Icons.Default.Person, contentDescription = null, tint = Color(0xFFA78BFA), modifier = Modifier.size(20.dp))
+                                    Icon(Icons.Default.Person, contentDescription = null, tint = Color(0xFF7C3AED))
                                 }
-                                Spacer(modifier = Modifier.width(10.dp))
+                                Spacer(modifier = Modifier.width(12.dp))
                                 Column {
                                     Text(
-                                        text = "Protezione Dati Sanitari & PIN",
-                                        color = Color.White,
+                                        text = "Blocco con PIN (4 cifre)",
+                                        color = MaterialTheme.colorScheme.onSurface,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 16.sp
                                     )
                                     Text(
-                                        text = if (pinEnabled) "PIN di blocco attivo 🔒" else "Accesso libero",
-                                        color = if (pinEnabled) Color(0xFFA78BFA) else Color(0xFF94A3B8),
-                                        fontSize = 12.sp
+                                        text = if (pinEnabled) "PIN attivo all'avvio" else "Accesso libero",
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontSize = 13.sp
                                     )
                                 }
                             }
 
-                            androidx.compose.material3.Switch(
+                            Switch(
                                 checked = pinEnabled,
                                 onCheckedChange = { checked ->
                                     if (checked) {
@@ -1119,100 +1391,88 @@ fun BackupInfoScreen(
                                 }
                             )
                         }
-
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = "Protegge le tue informazioni sui farmaci, dosaggi e note sanitarie dagli sguardi indiscreti quando presti il telefono a terzi.",
-                            color = Color(0xFFCBD5E1),
-                            fontSize = 12.sp
-                        )
                     }
                 }
             }
 
-            // ========================================================
-            // SECTION 4: BACKUP SU PROFILO GOOGLE & DRIVE
-            // ========================================================
+            // SECTION 3: BACKUP & ESPORTAZIONE
             item {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF16212E)),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
                     shape = RoundedCornerShape(16.dp)
                 ) {
-                    Column(modifier = Modifier.padding(18.dp)) {
+                    Column(modifier = Modifier.padding(16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
                                 modifier = Modifier
                                     .size(42.dp)
                                     .clip(CircleShape)
-                                    .background(Color(0xFF0284C7).copy(alpha = 0.2f)),
+                                    .background(MaterialTheme.colorScheme.primaryContainer),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Icon(Icons.Default.Favorite, contentDescription = null, tint = Color(0xFF38BDF8))
+                                Icon(Icons.Default.Favorite, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                             }
                             Spacer(modifier = Modifier.width(12.dp))
                             Column {
                                 Text(
-                                    text = "Backup Automatico Google Account",
-                                    color = Color.White,
+                                    text = "Copia di Sicurezza Terapia",
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 16.sp
                                 )
                                 Text(
-                                    text = "Google Drive Cloud Backup: Attivo ✓",
-                                    color = Color(0xFF38BDF8),
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Medium
+                                    text = "Backup automatico su Google attivo",
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold
                                 )
                             }
                         }
 
-                        Spacer(modifier = Modifier.height(14.dp))
+                        Spacer(modifier = Modifier.height(10.dp))
 
                         Text(
-                            text = "L'app include le regole ufficiali Android di backup automatico sul tuo account Google personale (data_extraction_rules e backup_rules). " +
-                                    "Android esegue periodicamente una copia crittografata del database sul tuo Google Drive quando il dispositivo è sotto carica e connesso a Wi-Fi.",
-                            color = Color(0xFFCBD5E1),
-                            fontSize = 13.sp,
-                            lineHeight = 19.sp
+                            text = "I tuoi dati restano salvati sul telefono durante gli aggiornamenti e vengono copiati sul tuo account Google.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 14.sp,
+                            lineHeight = 20.sp
                         )
 
-                        Spacer(modifier = Modifier.height(16.dp))
+                        Spacer(modifier = Modifier.height(14.dp))
 
-                        // Manual export button
                         Button(
                             onClick = {
                                 val sb = StringBuilder()
                                 sb.append("=== BACKUP COMPLETO PROMEMORIA FARMACI ===\n")
                                 sb.append("Data export: ${SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(Date())}\n\n")
-                                sb.append("FARMACI E PIANO TERAPEUTICO:\n")
                                 medications.forEach { item ->
                                     val med = item.medication
                                     sb.append("• ${med.name} (${med.dosage}) - ${med.type.displayName}\n")
                                     sb.append("  Istruzioni: ${med.instructions}\n")
                                     sb.append("  Scorta: ${med.stockRemaining} unità\n")
                                     val times = item.schedules.joinToString("; ") { sched ->
-                                        "${String.format("%02d:%02d", sched.timeHour, sched.timeMinute)} (${sched.getFrequencyDescription()}) [Suono: ${sched.soundTone}]"
+                                        "${String.format("%02d:%02d", sched.timeHour, sched.timeMinute)} (${sched.getFrequencyDescription()})"
                                     }
-                                    sb.append("  Orari e Frequenza: $times\n\n")
+                                    sb.append("  Orari: $times\n\n")
                                 }
-                                sb.append("Fine report backup.")
 
                                 val sendIntent = Intent().apply {
                                     action = Intent.ACTION_SEND
                                     putExtra(Intent.EXTRA_TEXT, sb.toString())
                                     type = "text/plain"
                                 }
-                                val chooser = Intent.createChooser(sendIntent, "Salva copia di sicurezza su Google Drive o invia")
+                                val chooser = Intent.createChooser(sendIntent, "Salva o invia elenco farmaci")
                                 context.startActivity(chooser)
                             },
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = 50.dp)
                                 .testTag("btn_export_backup"),
-                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF0284C7)),
                             shape = RoundedCornerShape(12.dp)
                         ) {
-                            Text("Salva / Condividi Backup su Google Drive", fontWeight = FontWeight.SemiBold)
+                            Text("Condividi / Esporta Elenco Farmaci", fontSize = 15.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                 }
@@ -1227,7 +1487,7 @@ fun BackupInfoScreen(
                 prefs.edit().putBoolean("pin_enabled", true).putString("security_pin", enteredPin).apply()
                 pinEnabled = true
                 showPinDialog = false
-                android.widget.Toast.makeText(context, "PIN di sicurezza impostato con successo! 🔒", android.widget.Toast.LENGTH_SHORT).show()
+                android.widget.Toast.makeText(context, "PIN di sicurezza impostato!", android.widget.Toast.LENGTH_SHORT).show()
             }
         )
     }
@@ -1244,7 +1504,7 @@ private fun SetPinDialog(
         title = { Text("Imposta PIN di Sicurezza", fontWeight = FontWeight.Bold) },
         text = {
             Column {
-                Text("Inserisci un codice PIN a 4 cifre per proteggere i tuoi dati di terapia:", fontSize = 13.sp)
+                Text("Inserisci un codice PIN a 4 cifre per proteggere i tuoi dati:", fontSize = 14.sp)
                 Spacer(modifier = Modifier.height(12.dp))
                 OutlinedTextField(
                     value = pin,
@@ -1259,14 +1519,15 @@ private fun SetPinDialog(
         confirmButton = {
             Button(
                 onClick = { if (pin.length == 4) onConfirmPin(pin) },
-                enabled = pin.length == 4
+                enabled = pin.length == 4,
+                modifier = Modifier.heightIn(min = 48.dp)
             ) {
-                Text("Salva PIN")
+                Text("Salva PIN", fontSize = 15.sp, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Annulla")
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
+                Text("Annulla", fontSize = 15.sp)
             }
         }
     )

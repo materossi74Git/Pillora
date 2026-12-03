@@ -6,26 +6,30 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Groups
-import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -50,9 +54,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.UserProfileEntity
+import com.example.ui.theme.PilloraTheme
 
 @Composable
 fun TopBarWithProfile(
@@ -65,18 +71,20 @@ fun TopBarWithProfile(
     onEditProfile: (UserProfileEntity) -> Unit,
     onDeleteProfile: (UserProfileEntity) -> Unit,
     modifier: Modifier = Modifier,
+    isDarkTheme: Boolean = false,
+    onToggleTheme: (() -> Unit)? = null,
     onShareSchedule: (() -> Unit)? = null
 ) {
     var showProfileManagerDialog by remember { mutableStateOf(false) }
 
     val avatarColor = remember(currentProfile, isAllProfilesSelected) {
         if (isAllProfilesSelected) {
-            Color(0xFF8B5CF6)
+            Color(0xFF7C3AED)
         } else {
             val hex = currentProfile?.avatarColorHex ?: "#0284C7"
             try {
                 Color(android.graphics.Color.parseColor(hex))
-            } catch (e: Exception) {
+            } catch (_: Exception) {
                 Color(0xFF0284C7)
             }
         }
@@ -87,31 +95,34 @@ fun TopBarWithProfile(
         else currentProfile?.name ?: "Paziente"
     }
 
+    val headerColors = PilloraTheme.colors
+
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(Color(0xFF072744)) // Deep sleek medical blue header
+            .background(headerColors.headerBg)
             .statusBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 3.dp)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Profile selector chip
+            // Profile selector chip (>= 48dp touch target)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xFF0C3860))
+                    .weight(1f, fill = false)
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(headerColors.headerChipBg)
                     .clickable { showProfileManagerDialog = true }
-                    .padding(horizontal = 7.dp, vertical = 3.dp)
+                    .padding(horizontal = 10.dp, vertical = 6.dp)
                     .testTag("profile_selector_btn")
             ) {
-                // Avatar circle with letter or icon
                 Box(
                     modifier = Modifier
-                        .size(25.dp)
+                        .size(30.dp)
                         .clip(CircleShape)
                         .background(avatarColor),
                     contentAlignment = Alignment.Center
@@ -121,19 +132,19 @@ fun TopBarWithProfile(
                             imageVector = Icons.Default.Groups,
                             contentDescription = "Tutti i profili",
                             tint = Color.White,
-                            modifier = Modifier.size(15.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     } else {
                         Text(
                             text = displayName.trim().take(1).uppercase(),
                             color = Color.White,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 12.sp
+                            fontSize = 14.sp
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(8.dp))
 
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -141,24 +152,27 @@ fun TopBarWithProfile(
                             text = displayName,
                             style = MaterialTheme.typography.titleMedium.copy(
                                 fontWeight = FontWeight.Bold,
-                                color = Color.White,
-                                fontSize = 14.sp
-                            )
+                                color = headerColors.headerOnBg,
+                                fontSize = 16.sp
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Icon(
                             imageVector = Icons.Default.ArrowDropDown,
                             contentDescription = "Cambia utente",
-                            tint = Color.White.copy(alpha = 0.8f),
-                            modifier = Modifier.size(18.dp)
+                            tint = headerColors.headerOnBg.copy(alpha = 0.85f),
+                            modifier = Modifier.size(20.dp)
                         )
                     }
 
                     if (!isAllProfilesSelected && currentProfile?.relationship?.isNotBlank() == true) {
                         Text(
                             text = currentProfile.relationship,
-                            color = Color(0xFF38BDF8),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Medium
+                            color = Color(0xFF7DD3FC),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1
                         )
                     }
                 }
@@ -166,18 +180,34 @@ fun TopBarWithProfile(
 
             Spacer(modifier = Modifier.weight(1f))
 
+            if (onToggleTheme != null) {
+                IconButton(
+                    onClick = onToggleTheme,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("theme_toggle_btn")
+                ) {
+                    Icon(
+                        imageVector = if (isDarkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
+                        contentDescription = if (isDarkTheme) "Passa a tema chiaro" else "Passa a tema scuro",
+                        tint = headerColors.headerOnBg,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+            }
+
             if (onShareSchedule != null) {
                 IconButton(
                     onClick = onShareSchedule,
                     modifier = Modifier
-                        .size(32.dp)
+                        .size(48.dp)
                         .testTag("share_btn")
                 ) {
                     Icon(
                         imageVector = Icons.Default.Share,
                         contentDescription = "Condividi piano terapeutico",
-                        tint = Color.White,
-                        modifier = Modifier.size(18.dp)
+                        tint = headerColors.headerOnBg,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             }
@@ -198,15 +228,9 @@ fun TopBarWithProfile(
                 onSelectAllProfiles()
                 showProfileManagerDialog = false
             },
-            onAddProfile = { name, rel, col ->
-                onAddProfile(name, rel, col)
-            },
-            onEditProfile = { profile ->
-                onEditProfile(profile)
-            },
-            onDeleteProfile = { profile ->
-                onDeleteProfile(profile)
-            }
+            onAddProfile = onAddProfile,
+            onEditProfile = onEditProfile,
+            onDeleteProfile = onDeleteProfile
         )
     }
 }
@@ -226,6 +250,7 @@ private fun ProfileManagerDialog(
     var showAddDialog by remember { mutableStateOf(false) }
     var editingProfile by remember { mutableStateOf<UserProfileEntity?>(null) }
     var profileToDelete by remember { mutableStateOf<UserProfileEntity?>(null) }
+    val colors = PilloraTheme.colors
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -237,66 +262,69 @@ private fun ProfileManagerDialog(
                 Icon(
                     imageVector = Icons.Default.Groups,
                     contentDescription = null,
-                    tint = Color(0xFF38BDF8),
-                    modifier = Modifier.size(24.dp)
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(26.dp)
                 )
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(10.dp))
                 Text(
-                    text = "Gestione Utenti Posologia",
+                    text = "Persone e Profili",
                     fontWeight = FontWeight.Bold,
-                    fontSize = 18.sp
+                    fontSize = 19.sp
                 )
             }
         },
         text = {
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    text = "Seleziona la persona per vedere i suoi farmaci o aggiungi altri utenti della famiglia:",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Color(0xFF94A3B8)
+                    text = "Tocca una persona per vedere le sue medicine o aggiungine un'altra:",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Profile list
                 LazyColumn(
                     modifier = Modifier.weight(1f, fill = false),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(profiles, key = { it.id }) { prof ->
                         val isCurrent = !isAllProfilesSelected && currentProfile?.id == prof.id
-                        val color = try {
+                        val avatarColor = try {
                             Color(android.graphics.Color.parseColor(prof.avatarColorHex))
-                        } catch (e: Exception) {
-                            Color(0xFF0284C7)
+                        } catch (_: Exception) {
+                            MaterialTheme.colorScheme.primary
                         }
 
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(14.dp))
                                 .clickable { onSelectProfile(prof) }
                                 .border(
                                     width = if (isCurrent) 2.dp else 1.dp,
-                                    color = if (isCurrent) color else Color(0xFF263547),
-                                    shape = RoundedCornerShape(12.dp)
+                                    color = if (isCurrent) avatarColor else MaterialTheme.colorScheme.outline,
+                                    shape = RoundedCornerShape(14.dp)
                                 ),
                             colors = CardDefaults.cardColors(
-                                containerColor = if (isCurrent) Color(0xFF142436) else Color(0xFF101924)
+                                containerColor = if (isCurrent) {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                }
                             )
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .heightIn(min = 56.dp)
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                // Avatar circle
                                 Box(
                                     modifier = Modifier
-                                        .size(36.dp)
+                                        .size(38.dp)
                                         .clip(CircleShape)
-                                        .background(color),
+                                        .background(avatarColor),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
@@ -313,22 +341,24 @@ private fun ProfileManagerDialog(
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(
                                             text = prof.name,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = Color.White,
-                                            fontSize = 15.sp
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            fontSize = 16.sp,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                         if (isCurrent) {
-                                            Spacer(modifier = Modifier.width(6.dp))
+                                            Spacer(modifier = Modifier.width(8.dp))
                                             Box(
                                                 modifier = Modifier
-                                                    .clip(RoundedCornerShape(4.dp))
-                                                    .background(Color(0xFF0284C7))
-                                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .background(MaterialTheme.colorScheme.primary)
+                                                    .padding(horizontal = 7.dp, vertical = 2.dp)
                                             ) {
                                                 Text(
                                                     text = "Attivo",
-                                                    color = Color.White,
-                                                    fontSize = 10.sp,
+                                                    color = MaterialTheme.colorScheme.onPrimary,
+                                                    fontSize = 11.sp,
                                                     fontWeight = FontWeight.Bold
                                                 )
                                             }
@@ -337,35 +367,33 @@ private fun ProfileManagerDialog(
 
                                     Text(
                                         text = prof.relationship,
-                                        color = Color(0xFF94A3B8),
-                                        fontSize = 12.sp
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontSize = 13.sp
                                     )
                                 }
 
-                                // Edit button
                                 IconButton(
                                     onClick = { editingProfile = prof },
-                                    modifier = Modifier.size(32.dp)
+                                    modifier = Modifier.size(48.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Edit,
                                         contentDescription = "Modifica profilo",
-                                        tint = Color(0xFF94A3B8),
-                                        modifier = Modifier.size(16.dp)
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp)
                                     )
                                 }
 
-                                // Delete button (only if more than 1 profile)
                                 if (profiles.size > 1) {
                                     IconButton(
                                         onClick = { profileToDelete = prof },
-                                        modifier = Modifier.size(32.dp)
+                                        modifier = Modifier.size(48.dp)
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.Delete,
                                             contentDescription = "Elimina profilo",
-                                            tint = Color(0xFFEF4444),
-                                            modifier = Modifier.size(16.dp)
+                                            tint = colors.danger,
+                                            modifier = Modifier.size(20.dp)
                                         )
                                     }
                                 }
@@ -373,40 +401,44 @@ private fun ProfileManagerDialog(
                         }
                     }
 
-                    // Combined "Tutti i profili" option
                     item {
                         Card(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(RoundedCornerShape(14.dp))
                                 .clickable { onSelectAllProfiles() }
                                 .border(
                                     width = if (isAllProfilesSelected) 2.dp else 1.dp,
-                                    color = if (isAllProfilesSelected) Color(0xFF8B5CF6) else Color(0xFF263547),
-                                    shape = RoundedCornerShape(12.dp)
+                                    color = if (isAllProfilesSelected) Color(0xFF7C3AED) else MaterialTheme.colorScheme.outline,
+                                    shape = RoundedCornerShape(14.dp)
                                 ),
                             colors = CardDefaults.cardColors(
-                                containerColor = if (isAllProfilesSelected) Color(0xFF201738) else Color(0xFF101924)
+                                containerColor = if (isAllProfilesSelected) {
+                                    Color(0xFF7C3AED).copy(alpha = 0.14f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceVariant
+                                }
                             )
                         ) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
+                                    .heightIn(min = 56.dp)
                                     .padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(36.dp)
+                                        .size(38.dp)
                                         .clip(CircleShape)
-                                        .background(Color(0xFF8B5CF6)),
+                                        .background(Color(0xFF7C3AED)),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Groups,
                                         contentDescription = null,
                                         tint = Color.White,
-                                        modifier = Modifier.size(20.dp)
+                                        modifier = Modifier.size(22.dp)
                                     )
                                 }
 
@@ -415,23 +447,23 @@ private fun ProfileManagerDialog(
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = "Tutti i profili",
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = Color.White,
-                                        fontSize = 15.sp
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        fontSize = 16.sp
                                     )
                                     Text(
                                         text = "Vista combinata per tutta la famiglia",
-                                        color = Color(0xFFA78BFA),
-                                        fontSize = 12.sp
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        fontSize = 13.sp
                                     )
                                 }
 
                                 if (isAllProfilesSelected) {
                                     Icon(
                                         imageVector = Icons.Default.Check,
-                                        contentDescription = null,
-                                        tint = Color(0xFFA78BFA),
-                                        modifier = Modifier.size(20.dp)
+                                        contentDescription = "Selezionato",
+                                        tint = Color(0xFF7C3AED),
+                                        modifier = Modifier.size(22.dp)
                                     )
                                 }
                             }
@@ -441,32 +473,34 @@ private fun ProfileManagerDialog(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                // Button to add new profile
                 OutlinedButton(
                     onClick = { showAddDialog = true },
                     modifier = Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 48.dp)
                         .testTag("btn_add_new_profile"),
-                    shape = RoundedCornerShape(10.dp)
+                    shape = RoundedCornerShape(12.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Add,
                         contentDescription = null,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(20.dp)
                     )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Aggiungi un altro utente / familiare")
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Aggiungi familiare", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         },
         confirmButton = {
-            Button(onClick = onDismiss) {
-                Text("Chiudi")
+            Button(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
+                Text("Chiudi", fontSize = 15.sp)
             }
         }
     )
 
-    // Add Profile Dialog
     if (showAddDialog) {
         AddEditProfileModal(
             initialProfile = null,
@@ -478,7 +512,6 @@ private fun ProfileManagerDialog(
         )
     }
 
-    // Edit Profile Dialog
     editingProfile?.let { prof ->
         AddEditProfileModal(
             initialProfile = prof,
@@ -490,13 +523,15 @@ private fun ProfileManagerDialog(
         )
     }
 
-    // Delete Confirmation Dialog
     profileToDelete?.let { prof ->
         AlertDialog(
             onDismissRequest = { profileToDelete = null },
             title = { Text("Eliminare il profilo?", fontWeight = FontWeight.Bold) },
             text = {
-                Text("Sei sicuro di voler eliminare il profilo di ${prof.name}? I suoi farmaci associati verranno rimossi.")
+                Text(
+                    "Sei sicuro di voler eliminare il profilo di ${prof.name}? I suoi farmaci e promemoria associati verranno rimossi.",
+                    fontSize = 15.sp
+                )
             },
             confirmButton = {
                 Button(
@@ -504,20 +539,25 @@ private fun ProfileManagerDialog(
                         onDeleteProfile(prof)
                         profileToDelete = null
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444))
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.danger),
+                    modifier = Modifier.heightIn(min = 48.dp)
                 ) {
-                    Text("Elimina")
+                    Text("Elimina", color = Color.White, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { profileToDelete = null }) {
-                    Text("Annulla")
+                TextButton(
+                    onClick = { profileToDelete = null },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text("Annulla", fontSize = 15.sp)
                 }
             }
         )
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AddEditProfileModal(
     initialProfile: UserProfileEntity?,
@@ -530,11 +570,11 @@ private fun AddEditProfileModal(
 
     val colorPalette = listOf(
         "#0284C7" to "Blu Medico",
-        "#06B6D4" to "Turchese",
-        "#10B981" to "Smeraldo",
-        "#8B5CF6" to "Viola",
-        "#F43F5E" to "Corallo",
-        "#F59E0B" to "Ambra"
+        "#0891B2" to "Turchese",
+        "#059669" to "Smeraldo",
+        "#7C3AED" to "Viola",
+        "#E11D48" to "Corallo",
+        "#D97706" to "Ambra"
     )
     var selectedColorHex by remember { mutableStateOf(initialProfile?.avatarColorHex ?: "#0284C7") }
 
@@ -542,7 +582,7 @@ private fun AddEditProfileModal(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = if (initialProfile == null) "Nuovo Profilo Utente" else "Modifica Profilo",
+                text = if (initialProfile == null) "Nuovo Profilo" else "Modifica Profilo",
                 fontWeight = FontWeight.Bold
             )
         },
@@ -552,55 +592,42 @@ private fun AddEditProfileModal(
                     value = name,
                     onValueChange = { name = it },
                     label = { Text("Nome della persona *") },
-                    placeholder = { Text("es. Marco, Maria, Luca...") },
-                    modifier = Modifier.fillMaxWidth().testTag("add_profile_name_input"),
+                    placeholder = { Text("es. Maria, Marco, Nonna...") },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("add_profile_name_input"),
                     singleLine = true
                 )
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                Text("Ruolo / Relazione:", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(modifier = Modifier.height(6.dp))
+                Text("Ruolo:", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(modifier = Modifier.height(8.dp))
 
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    relationshipOptions.take(4).forEach { rel ->
+                    relationshipOptions.forEach { rel ->
                         val isSelected = selectedRelationship == rel
                         Box(
                             modifier = Modifier
+                                .heightIn(min = 40.dp)
                                 .clip(RoundedCornerShape(16.dp))
-                                .background(if (isSelected) Color(0xFF0284C7) else Color(0xFF1E293B))
+                                .background(
+                                    if (isSelected) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.surfaceVariant
+                                )
                                 .clickable { selectedRelationship = rel }
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = rel,
-                                fontSize = 11.sp,
-                                color = if (isSelected) Color.White else Color(0xFF94A3B8)
-                            )
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(4.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    relationshipOptions.drop(4).forEach { rel ->
-                        val isSelected = selectedRelationship == rel
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(16.dp))
-                                .background(if (isSelected) Color(0xFF0284C7) else Color(0xFF1E293B))
-                                .clickable { selectedRelationship = rel }
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = rel,
-                                fontSize = 11.sp,
-                                color = if (isSelected) Color.White else Color(0xFF94A3B8)
+                                fontSize = 13.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -608,24 +635,24 @@ private fun AddEditProfileModal(
 
                 Spacer(modifier = Modifier.height(14.dp))
 
-                Text("Colore distintivo:", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-                Spacer(modifier = Modifier.height(6.dp))
+                Text("Colore distintivo:", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                Spacer(modifier = Modifier.height(8.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    colorPalette.forEach { (hex, _) ->
+                    colorPalette.forEach { (hex, label) ->
                         val col = Color(android.graphics.Color.parseColor(hex))
                         val isSelected = selectedColorHex == hex
                         Box(
                             modifier = Modifier
-                                .size(32.dp)
+                                .size(40.dp)
                                 .clip(CircleShape)
                                 .background(col)
                                 .border(
                                     width = if (isSelected) 3.dp else 1.dp,
-                                    color = if (isSelected) Color.White else Color.Transparent,
+                                    color = if (isSelected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
                                     shape = CircleShape
                                 )
                                 .clickable { selectedColorHex = hex },
@@ -634,9 +661,9 @@ private fun AddEditProfileModal(
                             if (isSelected) {
                                 Icon(
                                     imageVector = Icons.Default.Check,
-                                    contentDescription = null,
+                                    contentDescription = label,
                                     tint = Color.White,
-                                    modifier = Modifier.size(16.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                         }
@@ -652,14 +679,19 @@ private fun AddEditProfileModal(
                     }
                 },
                 enabled = name.isNotBlank(),
-                modifier = Modifier.testTag("save_profile_btn")
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("save_profile_btn")
             ) {
-                Text("Salva")
+                Text("Salva", fontSize = 15.sp, fontWeight = FontWeight.Bold)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Annulla")
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 48.dp)
+            ) {
+                Text("Annulla", fontSize = 15.sp)
             }
         }
     )

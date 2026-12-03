@@ -8,6 +8,7 @@ import com.example.MedicationApplication
 import com.example.data.model.IntakeStatus
 import com.example.notification.MedicationAlarmScheduler
 import com.example.notification.NotificationHelper
+import com.example.widget.MiaCuraWidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -35,6 +36,7 @@ class MedicationReminderReceiver : BroadcastReceiver() {
                 val vibration = intent.getBooleanExtra("VIBRATION", true)
                 val sound = intent.getBooleanExtra("SOUND", true)
                 val soundTone = intent.getStringExtra("SOUND_TONE") ?: NotificationHelper.SOUND_PILL_SHAKE
+                val snoozeMinutes = intent.getIntExtra("SNOOZE_MINUTES", 15)
                 val notifId = intent.getIntExtra("NOTIFICATION_ID", (medId * 100 + schedId).toInt())
 
                 NotificationHelper.showReminderNotification(
@@ -48,7 +50,8 @@ class MedicationReminderReceiver : BroadcastReceiver() {
                     customMemo = customMemo,
                     vibrationEnabled = vibration,
                     soundEnabled = sound,
-                    soundTone = soundTone
+                    soundTone = soundTone,
+                    snoozeMinutes = snoozeMinutes
                 )
 
                 // Reschedule for next cycle
@@ -87,6 +90,7 @@ class MedicationReminderReceiver : BroadcastReceiver() {
                             scheduledTime = timeStr,
                             newStatus = IntakeStatus.TAKEN
                         )
+                        MiaCuraWidgetUpdater.updateAllWidgets(context)
                     }
                 }
                 Toast.makeText(context, "$medName registrato come assunto! ✓", Toast.LENGTH_SHORT).show()
@@ -98,6 +102,8 @@ class MedicationReminderReceiver : BroadcastReceiver() {
                 val notifId = intent.getIntExtra("NOTIFICATION_ID", 0)
                 val medName = intent.getStringExtra("MEDICATION_NAME") ?: "Farmaco"
                 val dosage = intent.getStringExtra("DOSAGE") ?: ""
+                val snoozeMinutes = intent.getIntExtra("SNOOZE_MINUTES", 15)
+                val soundTone = intent.getStringExtra("SOUND_TONE") ?: NotificationHelper.SOUND_PILL_SHAKE
 
                 NotificationHelper.cancelNotification(context, notifId)
                 MedicationAlarmScheduler.scheduleSnoozeReminder(
@@ -106,9 +112,10 @@ class MedicationReminderReceiver : BroadcastReceiver() {
                     medicationId = medId,
                     medicationName = medName,
                     dosage = dosage,
-                    snoozeMinutes = 15
+                    snoozeMinutes = snoozeMinutes,
+                    soundTone = soundTone
                 )
-                Toast.makeText(context, "Promemoria per $medName posticipato di 15 min ⏱", Toast.LENGTH_SHORT).show()
+                Toast.makeText(context, "Promemoria per $medName posticipato di $snoozeMinutes min ⏱", Toast.LENGTH_SHORT).show()
             }
         }
     }

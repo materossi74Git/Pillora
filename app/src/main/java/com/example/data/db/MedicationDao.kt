@@ -89,6 +89,9 @@ interface MedicationDao {
     @Query("UPDATE medications SET stockRemaining = MAX(0, stockRemaining - 1) WHERE id = :medicationId")
     suspend fun decrementStock(medicationId: Long)
 
+    @Query("UPDATE medications SET stockRemaining = stockRemaining + 1 WHERE id = :medicationId")
+    suspend fun incrementStock(medicationId: Long)
+
     @Query("UPDATE medications SET stockRemaining = :newStock WHERE id = :medicationId")
     suspend fun updateStock(medicationId: Long, newStock: Int)
 

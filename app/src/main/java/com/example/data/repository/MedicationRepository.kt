@@ -34,6 +34,10 @@ class MedicationRepository(
     suspend fun updateProfile(profile: UserProfileEntity) = profileDao.updateProfile(profile)
     suspend fun deleteProfile(profile: UserProfileEntity) {
         medicationDao.deleteMedicationsForProfile(profile.id)
+        healthDao.deleteMeasurementsForProfile(profile.id)
+        healthDao.deleteAppointmentsForProfile(profile.id)
+        healthDao.deleteDoctorsForProfile(profile.id)
+        healthDao.deleteDiaryNotesForProfile(profile.id)
         profileDao.deleteProfile(profile)
     }
     suspend fun assignOrphanedMedicationsToProfile(profileId: Long, profileName: String) {
@@ -109,6 +113,8 @@ class MedicationRepository(
     ) {
         val existingLog = medicationDao.getLogForScheduleAndDate(scheduleId, dateString)
         val now = System.currentTimeMillis()
+        val wasTaken = existingLog?.status == IntakeStatus.TAKEN
+        val willBeTaken = newStatus == IntakeStatus.TAKEN
 
         if (existingLog == null) {
             medicationDao.insertOrUpdateLog(
@@ -118,21 +124,23 @@ class MedicationRepository(
                     dateString = dateString,
                     scheduledTime = scheduledTime,
                     status = newStatus,
-                    actionTimestamp = if (newStatus == IntakeStatus.TAKEN) now else null
+                    actionTimestamp = if (willBeTaken) now else null
                 )
             )
         } else {
             medicationDao.insertOrUpdateLog(
                 existingLog.copy(
                     status = newStatus,
-                    actionTimestamp = if (newStatus == IntakeStatus.TAKEN) now else existingLog.actionTimestamp
+                    actionTimestamp = if (willBeTaken) now else null
                 )
             )
         }
 
-        // If newly marked as taken, decrement remaining stock
-        if (newStatus == IntakeStatus.TAKEN && existingLog?.status != IntakeStatus.TAKEN) {
+        // Keep stock synchronized when marking taken or undoing taken
+        if (willBeTaken && !wasTaken) {
             medicationDao.decrementStock(medicationId)
+        } else if (wasTaken && !willBeTaken) {
+            medicationDao.incrementStock(medicationId)
         }
     }
 
@@ -184,6 +192,18 @@ class MedicationRepository(
     val appointments: Flow<List<AppointmentEntity>> = healthDao.getAllAppointments()
     val doctors: Flow<List<DoctorContactEntity>> = healthDao.getAllDoctors()
     val diaryNotes: Flow<List<DiaryNoteEntity>> = healthDao.getAllDiaryNotes()
+
+    fun getMeasurementsForProfile(profileId: Long): Flow<List<HealthMeasurementEntity>> =
+        healthDao.getMeasurementsForProfile(profileId)
+
+    fun getAppointmentsForProfile(profileId: Long): Flow<List<AppointmentEntity>> =
+        healthDao.getAppointmentsForProfile(profileId)
+
+    fun getDoctorsForProfile(profileId: Long): Flow<List<DoctorContactEntity>> =
+        healthDao.getDoctorsForProfile(profileId)
+
+    fun getDiaryNotesForProfile(profileId: Long): Flow<List<DiaryNoteEntity>> =
+        healthDao.getDiaryNotesForProfile(profileId)
 
     suspend fun addMeasurement(item: HealthMeasurementEntity) = healthDao.insertMeasurement(item)
     suspend fun deleteMeasurement(item: HealthMeasurementEntity) = healthDao.deleteMeasurement(item)

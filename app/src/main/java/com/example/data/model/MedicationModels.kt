@@ -202,6 +202,7 @@ data class ScheduledDoseItem(
 data class HealthMeasurementEntity(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0,
+    val profileId: Long = 1L,
     val type: String, // "PRESSIONE", "GLICEMIA", "BATTITI", "PESO", "TEMPERATURA"
     val valuePrimary: Float,
     val valueSecondary: Float? = null,
@@ -214,6 +215,7 @@ data class HealthMeasurementEntity(
 data class AppointmentEntity(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0,
+    val profileId: Long = 1L,
     val title: String,
     val doctorOrSpecialty: String,
     val timestamp: Long,
@@ -225,6 +227,7 @@ data class AppointmentEntity(
 data class DoctorContactEntity(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0,
+    val profileId: Long = 1L,
     val name: String,
     val specialty: String,
     val phone: String,
@@ -236,6 +239,7 @@ data class DoctorContactEntity(
 data class DiaryNoteEntity(
     @PrimaryKey(autoGenerate = true)
     val id: Long = 0,
+    val profileId: Long = 1L,
     val dateString: String,
     val title: String,
     val symptoms: String,

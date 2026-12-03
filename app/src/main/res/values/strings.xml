@@ -1,5 +1,11 @@
 <resources>
-    <string name="app_name">Pillora</string>
+    <string name="app_name">MiaCura</string>
     <string name="notification_channel_name">Promemoria Medicine</string>
     <string name="notification_channel_desc">Avvisi sonori e notifiche all\'orario programmato delle medicine</string>
+    <string name="widget_next_dose_name">MiaCura • Prossima Dose</string>
+    <string name="widget_next_dose_desc">Mostra la prossima medicina da prendere con conferma rapida in un tocco.</string>
+    <string name="widget_daily_checklist_name">MiaCura • Piano di Oggi</string>
+    <string name="widget_daily_checklist_desc">Lista interattiva delle medicine di oggi con stato e spunta rapida dalla Home.</string>
+    <string name="widget_care_summary_name">MiaCura • Scorte e Visite</string>
+    <string name="widget_care_summary_desc">Avvisi per farmaci in esaurimento e prossimo appuntamento medico.</string>
 </resources>

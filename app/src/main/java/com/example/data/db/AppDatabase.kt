@@ -5,6 +5,7 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.data.model.AppointmentEntity
 import com.example.data.model.DiaryNoteEntity
@@ -37,7 +38,7 @@ import com.example.data.model.UserProfileEntity
         DoctorContactEntity::class,
         DiaryNoteEntity::class
     ],
-    version = 4,
+    version = 5,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -51,6 +52,15 @@ abstract class AppDatabase : RoomDatabase() {
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
+        private val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE health_measurements ADD COLUMN profileId INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE appointments ADD COLUMN profileId INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE doctor_contacts ADD COLUMN profileId INTEGER NOT NULL DEFAULT 1")
+                db.execSQL("ALTER TABLE diary_notes ADD COLUMN profileId INTEGER NOT NULL DEFAULT 1")
+            }
+        }
+
         fun getDatabase(context: Context): AppDatabase {
             return INSTANCE ?: synchronized(this) {
                 val instance = Room.databaseBuilder(
@@ -58,6 +68,7 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "medication_reminder_database"
                 )
+                    .addMigrations(MIGRATION_4_5)
                     .fallbackToDestructiveMigration()
                     .addCallback(DatabaseCallback())
                     .build()
@@ -121,6 +132,7 @@ abstract class AppDatabase : RoomDatabase() {
             // 2. Calcium Phosphate Dibasic (from user screenshot)
             val med2Id = medDao.insertMedication(
                 MedicationEntity(
+                    profileId = defaultProfileId,
                     name = "Calcium Phosphate Dibasic",
                     dosage = "500 mg",
                     type = MedicationType.GOCCE,
@@ -147,6 +159,7 @@ abstract class AppDatabase : RoomDatabase() {
             // 3. Decapeptyl (from user screenshot)
             val med3Id = medDao.insertMedication(
                 MedicationEntity(
+                    profileId = defaultProfileId,
                     name = "Decapeptyl",
                     dosage = "3.75 mg",
                     type = MedicationType.INIEZIONE,
@@ -175,6 +188,7 @@ abstract class AppDatabase : RoomDatabase() {
             // Seed doctors
             healthDao.insertDoctor(
                 DoctorContactEntity(
+                    profileId = defaultProfileId,
                     name = "Dott.ssa Bianchi",
                     specialty = "Oncologia Medica",
                     phone = "+39 030 39951",
@@ -184,6 +198,7 @@ abstract class AppDatabase : RoomDatabase() {
             )
             healthDao.insertDoctor(
                 DoctorContactEntity(
+                    profileId = defaultProfileId,
                     name = "Dott. Marco Rossi",
                     specialty = "Medico di Medicina Generale",
                     phone = "+39 030 248911",
@@ -196,6 +211,7 @@ abstract class AppDatabase : RoomDatabase() {
             val nextWeek = System.currentTimeMillis() + 86400000L * 7
             healthDao.insertAppointment(
                 AppointmentEntity(
+                    profileId = defaultProfileId,
                     title = "Controllo Oncologico Periodico",
                     doctorOrSpecialty = "Dott.ssa Bianchi (Oncologia)",
                     timestamp = nextWeek,
@@ -207,6 +223,7 @@ abstract class AppDatabase : RoomDatabase() {
             // Seed sample health measurements
             healthDao.insertMeasurement(
                 HealthMeasurementEntity(
+                    profileId = defaultProfileId,
                     type = "PRESSIONE",
                     valuePrimary = 120f,
                     valueSecondary = 78f,
@@ -217,6 +234,7 @@ abstract class AppDatabase : RoomDatabase() {
             )
             healthDao.insertMeasurement(
                 HealthMeasurementEntity(
+                    profileId = defaultProfileId,
                     type = "BATTITI",
                     valuePrimary = 72f,
                     unit = "bpm",
@@ -228,6 +246,7 @@ abstract class AppDatabase : RoomDatabase() {
             // Seed sample diary note
             healthDao.insertDiaryNote(
                 DiaryNoteEntity(
+                    profileId = defaultProfileId,
                     dateString = todayStr,
                     title = "Nessun effetto collaterale",
                     symptoms = "Tutto nella norma, energia buona",

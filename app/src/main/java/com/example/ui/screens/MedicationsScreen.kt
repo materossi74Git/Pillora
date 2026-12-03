@@ -1,17 +1,20 @@
 package com.example.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -21,26 +24,25 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.InvertColors
+import androidx.compose.material.icons.filled.MedicalServices
 import androidx.compose.material.icons.filled.Medication
-import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Vaccines
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Divider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,10 +54,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.data.model.MedicationType
 import com.example.data.model.MedicationWithSchedules
+import com.example.ui.theme.PilloraTheme
 
 @Composable
 fun MedicationsScreen(
@@ -66,91 +70,94 @@ fun MedicationsScreen(
     modifier: Modifier = Modifier
 ) {
     var searchQuery by remember { mutableStateOf("") }
+    var medicationToDelete by remember { mutableStateOf<MedicationWithSchedules?>(null) }
+    val colors = PilloraTheme.colors
 
     val filteredList = medications.filter {
         it.medication.name.contains(searchQuery, ignoreCase = true) ||
-                it.medication.dosage.contains(searchQuery, ignoreCase = true) ||
-                it.medication.notes.contains(searchQuery, ignoreCase = true)
+            it.medication.dosage.contains(searchQuery, ignoreCase = true) ||
+            it.medication.notes.contains(searchQuery, ignoreCase = true)
     }
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color(0xFF0B131E))
+            .background(MaterialTheme.colorScheme.background)
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 64.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 84.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Screen Header
             item {
                 Text(
-                    text = "Medicinali attivi",
+                    text = "I miei Farmaci",
                     style = MaterialTheme.typography.titleLarge.copy(
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                        fontSize = 18.sp
-                    ),
-                    modifier = Modifier.padding(vertical = 2.dp)
+                        color = MaterialTheme.colorScheme.onBackground,
+                        fontSize = 20.sp
+                    )
                 )
             }
 
-            // Search bar
             item {
                 OutlinedTextField(
                     value = searchQuery,
                     onValueChange = { searchQuery = it },
-                    placeholder = { Text("Cerca farmaco...", color = Color(0xFF64748B), fontSize = 13.sp) },
+                    placeholder = {
+                        Text(
+                            "Cerca farmaco...",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 15.sp
+                        )
+                    },
                     leadingIcon = {
                         Icon(
                             imageVector = Icons.Default.Search,
                             contentDescription = "Cerca",
-                            tint = Color(0xFF94A3B8),
-                            modifier = Modifier.size(18.dp)
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(22.dp)
                         )
                     },
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("search_med_input"),
-                    shape = RoundedCornerShape(10.dp),
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = Color(0xFF16212E),
-                        unfocusedContainerColor = Color(0xFF16212E),
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White,
-                        focusedIndicatorColor = Color(0xFF0284C7),
-                        unfocusedIndicatorColor = Color(0xFF334155)
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = MaterialTheme.colorScheme.surface,
+                        unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outline
                     ),
                     singleLine = true
                 )
             }
 
-            // Medications List
             if (filteredList.isEmpty()) {
                 item {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF1B2636)),
-                        shape = RoundedCornerShape(12.dp)
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        shape = RoundedCornerShape(14.dp)
                     ) {
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(20.dp),
+                                .padding(24.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
-                                "Nessun medicinale trovato",
-                                color = Color.White,
+                                text = "Nessun medicinale trovato",
+                                color = MaterialTheme.colorScheme.onSurface,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 14.sp
+                                fontSize = 16.sp
                             )
-                            Spacer(modifier = Modifier.height(2.dp))
+                            Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                "Tocca il pulsante in basso per aggiungere una nuova terapia",
-                                color = Color(0xFF94A3B8),
-                                fontSize = 11.sp
+                                text = "Tocca il pulsante in basso per aggiungere una terapia",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 14.sp
                             )
                         }
                     }
@@ -160,58 +167,98 @@ fun MedicationsScreen(
                     MedicationListItem(
                         item = item,
                         onClick = { onEditMedication(item) },
-                        onDelete = { onDeleteMedication(item) }
+                        onDelete = { medicationToDelete = item }
                     )
                 }
             }
         }
 
-        // Bottom CTA Button
+        // Bottom CTA Button (>= 48dp height)
         Box(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .background(Color(0xFF0B131E).copy(alpha = 0.95f))
-                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .background(MaterialTheme.colorScheme.background.copy(alpha = 0.96f))
+                .padding(horizontal = 14.dp, vertical = 10.dp)
         ) {
             Button(
                 onClick = onAddMedication,
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF0284C7),
-                    contentColor = Color.White
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(42.dp)
+                    .heightIn(min = 50.dp)
                     .testTag("btn_aggiungi_farmaco_screen")
             ) {
                 Icon(
                     imageVector = Icons.Default.Add,
                     contentDescription = null,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(20.dp)
                 )
-                Spacer(modifier = Modifier.width(6.dp))
+                Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = "Aggiungi un farmaco",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold
                 )
             }
         }
     }
+
+    // Delete confirmation dialog to prevent accidental taps
+    medicationToDelete?.let { item ->
+        AlertDialog(
+            onDismissRequest = { medicationToDelete = null },
+            title = {
+                Text(
+                    text = "Eliminare ${item.medication.name}?",
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = "Il farmaco e tutti i suoi promemoria programmati verranno rimossi.",
+                    fontSize = 15.sp
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteMedication(item)
+                        medicationToDelete = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = colors.danger),
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text("Elimina", color = Color.White, fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { medicationToDelete = null },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                ) {
+                    Text("Annulla", fontSize = 15.sp)
+                }
+            }
+        )
+    }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MedicationListItem(
     item: MedicationWithSchedules,
     onClick: () -> Unit,
     onDelete: () -> Unit
 ) {
+    val colors = PilloraTheme.colors
     val med = item.medication
     val schedules = item.schedules
 
-    // Determine next reminder label
     val nextReminderText = if (schedules.isNotEmpty()) {
         val first = schedules.first()
         "${first.getFrequencyDescription()} • ore ${String.format("%02d:%02d", first.timeHour, first.timeMinute)}"
@@ -224,121 +271,131 @@ private fun MedicationListItem(
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .border(1.dp, Color(0xFF263547), RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
             .clickable(onClick = onClick)
             .testTag("med_card_${med.name}"),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF16212E))
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+        shape = RoundedCornerShape(14.dp)
     ) {
-        Column(modifier = Modifier.padding(10.dp)) {
+        Column(modifier = Modifier.padding(12.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
             ) {
-                // Form Icon
                 Box(
                     modifier = Modifier
-                        .size(34.dp)
+                        .size(40.dp)
                         .clip(CircleShape)
-                        .background(Color(0xFF0F1E2E)),
+                        .background(MaterialTheme.colorScheme.primaryContainer),
                     contentAlignment = Alignment.Center
                 ) {
                     val icon = when (med.type) {
                         MedicationType.GOCCE -> Icons.Default.InvertColors
                         MedicationType.INIEZIONE -> Icons.Default.Vaccines
+                        MedicationType.SCIROPPO -> Icons.Default.MedicalServices
                         else -> Icons.Default.Medication
-                    }
-                    val iconTint = when (med.type) {
-                        MedicationType.GOCCE -> Color(0xFF38BDF8)
-                        MedicationType.INIEZIONE -> Color(0xFFA78BFA)
-                        else -> Color(0xFFFFFFFF)
                     }
                     Icon(
                         imageVector = icon,
                         contentDescription = med.name,
-                        tint = iconTint,
-                        modifier = Modifier.size(18.dp)
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
 
-                Spacer(modifier = Modifier.width(10.dp))
+                Spacer(modifier = Modifier.width(12.dp))
 
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (med.dosage.isNotBlank()) "${med.name}  ${med.dosage}" else med.name,
+                        text = if (med.dosage.isNotBlank()) "${med.name} • ${med.dosage}" else med.name,
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            fontSize = 15.sp
-                        )
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontSize = 17.sp
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
 
                     Spacer(modifier = Modifier.height(2.dp))
 
                     Text(
                         text = nextReminderText,
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            color = Color(0xFF94A3B8),
-                            fontSize = 11.sp
-                        )
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 14.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
                 IconButton(
                     onClick = onDelete,
-                    modifier = Modifier.size(28.dp).testTag("delete_med_${med.name}")
+                    modifier = Modifier
+                        .size(48.dp)
+                        .testTag("delete_med_${med.name}")
                 ) {
                     Icon(
                         imageVector = Icons.Default.Delete,
-                        contentDescription = "Elimina",
-                        tint = Color(0xFF64748B),
-                        modifier = Modifier.size(16.dp)
+                        contentDescription = "Elimina ${med.name}",
+                        tint = colors.danger,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             }
 
-            // Stock and Schedules pill badges
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(8.dp))
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                // Schedules chips
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                FlowRow(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     schedules.forEach { s ->
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(Color(0xFF0F2033))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(MaterialTheme.colorScheme.primaryContainer)
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
                         ) {
                             Text(
-                                text = "${String.format("%02d:%02d", s.timeHour, s.timeMinute)} • ${s.getFrequencyDescription()}",
-                                color = Color(0xFF38BDF8),
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.SemiBold
+                                text = String.format("%02d:%02d", s.timeHour, s.timeMinute),
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
                             )
                         }
                     }
                 }
 
-                // Scorte rimanenti
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (isStockLow) colors.warningContainer else MaterialTheme.colorScheme.surfaceVariant)
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
                     if (isStockLow) {
                         Icon(
                             imageVector = Icons.Default.Warning,
                             contentDescription = "Scorte in esaurimento",
-                            tint = Color(0xFFF59E0B),
-                            modifier = Modifier.size(12.dp)
+                            tint = colors.onWarningContainer,
+                            modifier = Modifier.size(14.dp)
                         )
-                        Spacer(modifier = Modifier.width(3.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
                     }
                     Text(
                         text = "Scorta: ${med.stockRemaining}",
-                        fontSize = 11.sp,
-                        color = if (isStockLow) Color(0xFFF59E0B) else Color(0xFF64748B),
-                        fontWeight = if (isStockLow) FontWeight.Bold else FontWeight.Normal
+                        fontSize = 13.sp,
+                        color = if (isStockLow) colors.onWarningContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = FontWeight.Bold
                     )
                 }
             }

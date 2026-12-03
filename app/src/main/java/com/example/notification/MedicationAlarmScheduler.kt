@@ -38,6 +38,7 @@ object MedicationAlarmScheduler {
             putExtra("VIBRATION", schedule.vibrationEnabled)
             putExtra("SOUND", schedule.soundEnabled)
             putExtra("SOUND_TONE", schedule.soundTone)
+            putExtra("SNOOZE_MINUTES", schedule.snoozeMinutes)
             putExtra("NOTIFICATION_ID", schedule.id.toInt())
         }
 
@@ -112,7 +113,8 @@ object MedicationAlarmScheduler {
         medicationId: Long,
         medicationName: String,
         dosage: String,
-        snoozeMinutes: Int = 15
+        snoozeMinutes: Int = 15,
+        soundTone: String = NotificationHelper.SOUND_PILL_SHAKE
     ) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val intent = Intent(context, MedicationReminderReceiver::class.java).apply {
@@ -125,6 +127,8 @@ object MedicationAlarmScheduler {
             putExtra("CUSTOM_MEMO", "Hai posticipato questo promemoria di $snoozeMinutes min")
             putExtra("VIBRATION", true)
             putExtra("SOUND", true)
+            putExtra("SOUND_TONE", soundTone)
+            putExtra("SNOOZE_MINUTES", snoozeMinutes)
             putExtra("NOTIFICATION_ID", (scheduleId + 99999).toInt())
         }
 

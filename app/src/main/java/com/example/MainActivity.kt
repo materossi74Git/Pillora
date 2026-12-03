@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Home
@@ -49,6 +51,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.example.data.model.IntakeStatus
 import com.example.data.model.MedicationWithSchedules
 import com.example.ui.AppNavTab
 import com.example.ui.MedicationViewModel
@@ -69,28 +72,85 @@ import com.example.ui.screens.MedicationsScreen
 import com.example.ui.screens.StatisticsScreen
 import com.example.ui.screens.StockRefillScreen
 import com.example.ui.screens.WeeklyScheduleScreen
+import com.example.ui.screens.WidgetsScreen
 import com.example.ui.theme.MyApplicationTheme
+import com.example.widget.WidgetDeepLinks
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+import android.content.Context
 import com.example.ui.components.FirstLaunchOnboardingDialog
+import com.example.ui.components.PinLockScreen
 
 class MainActivity : ComponentActivity() {
 
     private val viewModel: MedicationViewModel by viewModels {
         val app = application as MedicationApplication
-        MedicationViewModelFactory(app.repository)
+        val onboardingPrefs = getSharedPreferences("pillora_onboarding_prefs", Context.MODE_PRIVATE)
+        MedicationViewModelFactory(app.repository, onboardingPrefs, applicationContext)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        handleWidgetDeepLink(intent)
 
         setContent {
-            MyApplicationTheme {
-                MainContent(viewModel = viewModel, onSharePlan = { shareTherapyPlan() })
+            val uiPrefs = remember { getSharedPreferences("pillora_ui_prefs", Context.MODE_PRIVATE) }
+            var isDarkTheme by remember { mutableStateOf(uiPrefs.getBoolean("is_dark_theme", false)) }
+
+            MyApplicationTheme(darkTheme = isDarkTheme) {
+                val secPrefs = remember { getSharedPreferences("med_security_prefs", Context.MODE_PRIVATE) }
+                val expectedPin = remember { secPrefs.getString("security_pin", "") ?: "" }
+                var isLocked by remember {
+                    mutableStateOf(secPrefs.getBoolean("pin_enabled", false) && expectedPin.length == 4)
+                }
+
+                if (isLocked) {
+                    PinLockScreen(
+                        expectedPin = expectedPin,
+                        onUnlocked = { isLocked = false }
+                    )
+                } else {
+                    MainContent(
+                        viewModel = viewModel,
+                        isDarkTheme = isDarkTheme,
+                        onToggleTheme = {
+                            val next = !isDarkTheme
+                            isDarkTheme = next
+                            uiPrefs.edit().putBoolean("is_dark_theme", next).apply()
+                        },
+                        onSharePlan = { shareTherapyPlan() }
+                    )
+                }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleWidgetDeepLink(intent)
+    }
+
+    private fun handleWidgetDeepLink(intent: Intent?) {
+        intent ?: return
+        val tabExtra = intent.getStringExtra(WidgetDeepLinks.EXTRA_OPEN_TAB)
+        val subExtra = intent.getStringExtra(WidgetDeepLinks.EXTRA_OPEN_SUBSCREEN)
+
+        when (tabExtra) {
+            "CASA" -> viewModel.selectTab(AppNavTab.CASA)
+            "SETTIMANA" -> viewModel.selectTab(AppNavTab.SETTIMANA)
+            "MEDICINE" -> viewModel.selectTab(AppNavTab.MEDICINE)
+            "ALTRO" -> viewModel.selectTab(AppNavTab.ULTERIORI_INFO)
+        }
+
+        when (subExtra) {
+            "RICARICHE" -> viewModel.openSubScreen(SubScreen.RICARICHE)
+            "APPUNTAMENTI" -> viewModel.openSubScreen(SubScreen.APPUNTAMENTI)
+            "TRACKER_SALUTE" -> viewModel.openSubScreen(SubScreen.TRACKER_SALUTE)
+            "WIDGET_HOME" -> viewModel.openSubScreen(SubScreen.WIDGET_HOME)
         }
     }
 
@@ -121,7 +181,7 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        sb.append("Inviato tramite Pillora.")
+        sb.append("Inviato tramite MiaCura.")
 
         val sendIntent = Intent().apply {
             action = Intent.ACTION_SEND
@@ -136,6 +196,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun MainContent(
     viewModel: MedicationViewModel,
+    isDarkTheme: Boolean,
+    onToggleTheme: () -> Unit,
     onSharePlan: () -> Unit
 ) {
     val context = LocalContext.current
@@ -178,6 +240,10 @@ fun MainContent(
     var showAddMedDialog by remember { mutableStateOf(false) }
     var editingMedication by remember { mutableStateOf<MedicationWithSchedules?>(null) }
 
+    BackHandler(enabled = currentSubScreen != SubScreen.NONE) {
+        viewModel.closeSubScreen()
+    }
+
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         topBar = {
@@ -191,34 +257,47 @@ fun MainContent(
                     onAddProfile = { name, rel, col -> viewModel.addNewProfile(name, rel, col) },
                     onEditProfile = { viewModel.updateProfile(it) },
                     onDeleteProfile = { viewModel.deleteProfile(it) },
+                    isDarkTheme = isDarkTheme,
+                    onToggleTheme = onToggleTheme,
                     onShareSchedule = onSharePlan
                 )
             }
         },
         bottomBar = {
             if (currentSubScreen == SubScreen.NONE) {
+                val navItemColors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
                 NavigationBar(
-                    containerColor = Color(0xFF0F1E2E), // Dark navy bottom bar matching photos
-                    contentColor = Color.White
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    tonalElevation = 4.dp
                 ) {
-                    // 1. Casa (Home / Daily schedule)
+                    // 1. Oggi (Home / Daily schedule)
                     NavigationBarItem(
                         selected = currentTab == AppNavTab.CASA,
                         onClick = { viewModel.selectTab(AppNavTab.CASA) },
                         icon = {
                             Icon(
                                 imageVector = if (currentTab == AppNavTab.CASA) Icons.Filled.Home else Icons.Outlined.Home,
-                                contentDescription = "Casa"
+                                contentDescription = "Oggi",
+                                modifier = Modifier.size(26.dp)
                             )
                         },
-                        label = { Text("Casa", fontSize = 11.sp, fontWeight = FontWeight.Medium) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = Color(0xFF00B4D8),
-                            selectedTextColor = Color(0xFF00B4D8),
-                            indicatorColor = Color(0xFF162E47),
-                            unselectedIconColor = Color(0xFF94A3B8),
-                            unselectedTextColor = Color(0xFF94A3B8)
-                        ),
+                        label = {
+                            Text(
+                                "Oggi",
+                                fontSize = 13.sp,
+                                fontWeight = if (currentTab == AppNavTab.CASA) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1
+                            )
+                        },
+                        colors = navItemColors,
                         modifier = Modifier.testTag("nav_tab_casa")
                     )
 
@@ -229,17 +308,19 @@ fun MainContent(
                         icon = {
                             Icon(
                                 imageVector = if (currentTab == AppNavTab.SETTIMANA) Icons.Filled.ViewWeek else Icons.Filled.CalendarMonth,
-                                contentDescription = "Settimana"
+                                contentDescription = "Settimana",
+                                modifier = Modifier.size(26.dp)
                             )
                         },
-                        label = { Text("Settimana", fontSize = 11.sp, fontWeight = FontWeight.Medium) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = Color(0xFF00B4D8),
-                            selectedTextColor = Color(0xFF00B4D8),
-                            indicatorColor = Color(0xFF162E47),
-                            unselectedIconColor = Color(0xFF94A3B8),
-                            unselectedTextColor = Color(0xFF94A3B8)
-                        ),
+                        label = {
+                            Text(
+                                "Settimana",
+                                fontSize = 13.sp,
+                                fontWeight = if (currentTab == AppNavTab.SETTIMANA) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1
+                            )
+                        },
+                        colors = navItemColors,
                         modifier = Modifier.testTag("nav_tab_settimana")
                     )
 
@@ -250,38 +331,42 @@ fun MainContent(
                         icon = {
                             Icon(
                                 imageVector = if (currentTab == AppNavTab.MEDICINE) Icons.Filled.Medication else Icons.Outlined.Medication,
-                                contentDescription = "Medicine"
+                                contentDescription = "Medicine",
+                                modifier = Modifier.size(26.dp)
                             )
                         },
-                        label = { Text("Medicine", fontSize = 11.sp, fontWeight = FontWeight.Medium) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = Color(0xFF00B4D8),
-                            selectedTextColor = Color(0xFF00B4D8),
-                            indicatorColor = Color(0xFF162E47),
-                            unselectedIconColor = Color(0xFF94A3B8),
-                            unselectedTextColor = Color(0xFF94A3B8)
-                        ),
+                        label = {
+                            Text(
+                                "Medicine",
+                                fontSize = 13.sp,
+                                fontWeight = if (currentTab == AppNavTab.MEDICINE) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1
+                            )
+                        },
+                        colors = navItemColors,
                         modifier = Modifier.testTag("nav_tab_medicine")
                     )
 
-                    // 4. Ulteriori info (Hub)
+                    // 4. Altro (Hub)
                     NavigationBarItem(
                         selected = currentTab == AppNavTab.ULTERIORI_INFO,
                         onClick = { viewModel.selectTab(AppNavTab.ULTERIORI_INFO) },
                         icon = {
                             Icon(
                                 imageVector = if (currentTab == AppNavTab.ULTERIORI_INFO) Icons.Filled.MoreHoriz else Icons.Outlined.MoreHoriz,
-                                contentDescription = "Ulteriori info"
+                                contentDescription = "Altro",
+                                modifier = Modifier.size(26.dp)
                             )
                         },
-                        label = { Text("Ulteriori info", fontSize = 11.sp, fontWeight = FontWeight.Medium) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = Color(0xFF00B4D8),
-                            selectedTextColor = Color(0xFF00B4D8),
-                            indicatorColor = Color(0xFF162E47),
-                            unselectedIconColor = Color(0xFF94A3B8),
-                            unselectedTextColor = Color(0xFF94A3B8)
-                        ),
+                        label = {
+                            Text(
+                                "Altro",
+                                fontSize = 13.sp,
+                                fontWeight = if (currentTab == AppNavTab.ULTERIORI_INFO) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = 1
+                            )
+                        },
+                        colors = navItemColors,
                         modifier = Modifier.testTag("nav_tab_info")
                     )
                 }
@@ -292,7 +377,7 @@ fun MainContent(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(innerPadding)
-                .background(Color(0xFF0B131E))
+                .background(MaterialTheme.colorScheme.background)
         ) {
             // Check if user is navigating a detail SubScreen
             when (currentSubScreen) {
@@ -356,12 +441,20 @@ fun MainContent(
                         onBack = { viewModel.closeSubScreen() }
                     )
                 }
+                SubScreen.WIDGET_HOME -> {
+                    WidgetsScreen(
+                        onBack = { viewModel.closeSubScreen() }
+                    )
+                }
                 SubScreen.NONE -> {
                     // Normal main tabs
                     when (currentTab) {
                         AppNavTab.CASA -> {
+                            val lowStockNames = activeMedications
+                                .filter { it.medication.stockRemaining <= it.medication.stockThresholdAlert }
+                                .map { it.medication.name }
+
                             Column(modifier = Modifier.fillMaxSize()) {
-                                // Top Weekly Date Strip matching screenshot 4
                                 WeeklyDateStrip(
                                     weekDays = weekDays,
                                     selectedCalendar = selectedCalendar,
@@ -369,7 +462,9 @@ fun MainContent(
                                     onPreviousWeek = { viewModel.previousWeek() },
                                     onNextWeek = { viewModel.nextWeek() },
                                     onResetToday = { viewModel.resetToToday() },
-                                    isCurrentWeek = weekOffset == 0
+                                    isCurrentWeek = weekOffset == 0,
+                                    totalDoses = dailyDoses.size,
+                                    takenDoses = dailyDoses.count { it.status == IntakeStatus.TAKEN }
                                 )
 
                                 DailyScheduleScreen(
@@ -384,15 +479,16 @@ fun MainContent(
                                             }
                                         }
                                         viewModel.testPushNotification(context, item)
-                                        Toast.makeText(context, "Promemoria inviato per ${item.medication.name}! 🔔", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, "Promemoria inviato per ${item.medication.name}!", Toast.LENGTH_SHORT).show()
                                     },
-                                    onUpdateSchedule = { schedule -> viewModel.saveMedication(context, itemToMed(schedule, activeMedications), listOf(schedule)) },
+                                    onUpdateSchedule = { schedule -> viewModel.updateSingleSchedule(context, schedule) },
                                     onAddMedicationClick = {
                                         editingMedication = null
                                         showAddMedDialog = true
                                     },
                                     onViewWeeklySchedule = { viewModel.selectTab(AppNavTab.SETTIMANA) },
-                                    onViewStatistics = { viewModel.openSubScreen(SubScreen.STATISTICHE) }
+                                    onViewStatistics = { viewModel.openSubScreen(SubScreen.STATISTICHE) },
+                                    lowStockMedicationNames = lowStockNames
                                 )
                             }
                         }
@@ -409,7 +505,9 @@ fun MainContent(
                                 },
                                 onPreviousWeek = { viewModel.previousWeek() },
                                 onNextWeek = { viewModel.nextWeek() },
-                                onViewStatistics = { viewModel.openSubScreen(SubScreen.STATISTICHE) }
+                                onViewStatistics = { viewModel.openSubScreen(SubScreen.STATISTICHE) },
+                                overallAdherencePercentage = weeklyStatistics.overallPercentage,
+                                totalScheduledInStats = weeklyStatistics.totalScheduled
                             )
                         }
 
@@ -469,18 +567,4 @@ fun MainContent(
             }
         )
     }
-}
-
-private fun itemToMed(
-    schedule: com.example.data.model.DoseScheduleEntity,
-    medList: List<MedicationWithSchedules>
-): com.example.data.model.MedicationEntity {
-    return medList.firstOrNull { it.medication.id == schedule.medicationId }?.medication
-        ?: com.example.data.model.MedicationEntity(
-            id = schedule.medicationId,
-            name = "Farmaco",
-            dosage = schedule.dosageQuantity,
-            type = com.example.data.model.MedicationType.COMPRESSA,
-            instructions = ""
-        )
 }

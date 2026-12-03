@@ -1,40 +1,41 @@
 package com.example.ui.components
 
 import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Undo
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.InvertColors
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.MedicalServices
 import androidx.compose.material.icons.filled.Medication
-import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material.icons.filled.Vaccines
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Snooze
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ElevatedButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -50,12 +51,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.data.model.FrequencyType
 import com.example.data.model.IntakeStatus
 import com.example.data.model.MedicationType
 import com.example.data.model.ScheduledDoseItem
 import com.example.notification.NotificationHelper
+import com.example.ui.theme.PilloraTheme
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -70,158 +74,186 @@ fun DoseCard(
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val colors = PilloraTheme.colors
 
     val status = doseItem.status
     val isTaken = status == IntakeStatus.TAKEN
     val isSkipped = status == IntakeStatus.SKIPPED
     val isSnoozed = status == IntakeStatus.SNOOZED
 
-    // Default to compact if taken; default to expanded if pending
-    var isExpanded by remember(status, doseItem.dateString, doseItem.schedule.id) {
-        mutableStateOf(!isTaken)
+    // Compact 1-row card by default so all daily doses fit without scrolling
+    var isExpanded by remember(doseItem.dateString, doseItem.schedule.id) {
+        mutableStateOf(false)
     }
 
-    // Taken time label
     val takenTimeLabel = remember(doseItem.log?.actionTimestamp) {
         val ts = doseItem.log?.actionTimestamp
         if (ts != null && ts > 0) {
             val formatted = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(ts))
-            "Preso alle $formatted"
+            "Preso $formatted"
         } else {
             "Preso"
         }
     }
 
-    // =========================================================
-    // 1. COMPACT VIEW (Default for TAKEN, or when collapsed by user)
-    // =========================================================
-    if (!isExpanded) {
-        val compactBgColor = if (isTaken) Color(0xFF0F2820) else Color(0xFF132030)
-        val compactBorderColor = if (isTaken) Color(0xFF10B981).copy(alpha = 0.5f) else Color(0xFF334155)
+    val medIcon = when {
+        isTaken -> Icons.Default.Check
+        doseItem.medication.type == MedicationType.GOCCE -> Icons.Default.InvertColors
+        doseItem.medication.type == MedicationType.INIEZIONE -> Icons.Default.Vaccines
+        doseItem.medication.type == MedicationType.SCIROPPO -> Icons.Default.MedicalServices
+        else -> Icons.Default.Medication
+    }
 
+    val cardBgColor = when {
+        isTaken -> colors.successContainer.copy(alpha = if (colors.isDark) 0.35f else 0.55f)
+        isSnoozed -> colors.warningContainer.copy(alpha = if (colors.isDark) 0.25f else 0.50f)
+        isSkipped -> MaterialTheme.colorScheme.surfaceVariant
+        else -> MaterialTheme.colorScheme.surface
+    }
+
+    val borderColor = when {
+        isTaken -> colors.success.copy(alpha = 0.65f)
+        isSnoozed -> colors.warning.copy(alpha = 0.7f)
+        else -> MaterialTheme.colorScheme.outline
+    }
+
+    if (!isExpanded) {
+        // =========================================================
+        // 1. COMPACT 1-ROW VIEW (Zero-scroll, >= 48dp touch targets)
+        // =========================================================
         Card(
             modifier = modifier
                 .fillMaxWidth()
                 .animateContentSize()
-                .clip(RoundedCornerShape(12.dp))
-                .border(1.dp, compactBorderColor, RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(14.dp))
+                .border(1.5.dp, borderColor, RoundedCornerShape(14.dp))
                 .clickable { isExpanded = true }
                 .testTag("compact_dose_card_${doseItem.medication.name}_${doseItem.timeFormatted}"),
-            colors = CardDefaults.cardColors(containerColor = compactBgColor),
+            colors = CardDefaults.cardColors(containerColor = cardBgColor),
             elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                    .heightIn(min = 64.dp)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Status icon circle
-                Box(
+                // Time Pill + Status Icon
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier
-                        .size(26.dp)
-                        .clip(CircleShape)
+                        .clip(RoundedCornerShape(10.dp))
                         .background(
-                            if (isTaken) Color(0xFF065F46)
-                            else if (isSnoozed) Color(0xFF78350F)
-                            else Color(0xFF0284C7).copy(alpha = 0.25f)
-                        ),
-                    contentAlignment = Alignment.Center
+                            if (isTaken) colors.success.copy(alpha = 0.16f)
+                            else MaterialTheme.colorScheme.primaryContainer
+                        )
+                        .padding(horizontal = 9.dp, vertical = 6.dp)
                 ) {
-                    val icon = if (isTaken) Icons.Default.Check
-                    else when (doseItem.medication.type) {
-                        MedicationType.GOCCE -> Icons.Default.InvertColors
-                        MedicationType.INIEZIONE -> Icons.Default.Vaccines
-                        MedicationType.SCIROPPO -> Icons.Default.MedicalServices
-                        else -> Icons.Default.Medication
-                    }
-                    val iconTint = if (isTaken) Color(0xFF34D399)
-                    else if (isSnoozed) Color(0xFFFBBF24)
-                    else Color(0xFF38BDF8)
-
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = iconTint,
-                        modifier = Modifier.size(15.dp)
+                    Text(
+                        text = doseItem.timeFormatted,
+                        color = if (isTaken) colors.success else MaterialTheme.colorScheme.onPrimaryContainer,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.ExtraBold
                     )
+                }
+
+                Spacer(modifier = Modifier.width(10.dp))
+
+                // Medication Name + Dosage
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = doseItem.medication.name,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontSize = 17.sp
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = doseItem.schedule.dosageQuantity,
+                            color = if (isTaken) colors.onSuccessContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (isSnoozed) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "• Posticipato",
+                                color = colors.warning,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
                 }
 
                 Spacer(modifier = Modifier.width(8.dp))
 
-                // Essential info: Name & Dosage
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = doseItem.medication.name,
-                            style = MaterialTheme.typography.bodyLarge.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color.White,
-                                fontSize = 14.sp
-                            )
+                // Right action: Clear "Prendi" 48dp button OR "Preso" badge
+                if (isTaken) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .heightIn(min = 44.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(colors.success.copy(alpha = 0.18f))
+                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = "Preso",
+                            tint = colors.success,
+                            modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = "(${doseItem.schedule.dosageQuantity})",
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                color = if (isTaken) Color(0xFF6EE7B7) else Color(0xFF94A3B8),
-                                fontSize = 12.sp
-                            )
+                            text = takenTimeLabel,
+                            color = colors.onSuccessContainer,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
                         )
-                    }
-                }
-
-                // Status Badge or Quick action
-                if (isTaken) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(Color(0xFF064E3B))
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "$takenTimeLabel ✓",
-                            color = Color(0xFF34D399),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold
+                        Spacer(modifier = Modifier.width(2.dp))
+                        Icon(
+                            imageVector = Icons.Default.KeyboardArrowDown,
+                            contentDescription = "Espandi",
+                            tint = colors.onSuccessContainer,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 } else {
-                    // Quick take button in compact view
-                    ElevatedButton(
+                    Button(
                         onClick = {
                             NotificationHelper.playPillShakeSound(context)
-                            isExpanded = false
                             onMarkStatus(IntakeStatus.TAKEN)
                         },
-                        colors = ButtonDefaults.elevatedButtonColors(
-                            containerColor = Color(0xFF0284C7),
-                            contentColor = Color.White
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
                         ),
-                        shape = RoundedCornerShape(6.dp),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                        modifier = Modifier.height(26.dp)
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 0.dp),
+                        modifier = Modifier
+                            .heightIn(min = 48.dp)
+                            .testTag("btn_take_${doseItem.medication.name}")
                     ) {
-                        Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(12.dp))
-                        Spacer(modifier = Modifier.width(3.dp))
-                        Text("Prendi", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Icon(
+                            imageVector = Icons.Default.Check,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(
+                            text = "Prendi",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
-                }
-
-                Spacer(modifier = Modifier.width(4.dp))
-
-                // Expand button
-                IconButton(
-                    onClick = { isExpanded = true },
-                    modifier = Modifier.size(24.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.KeyboardArrowDown,
-                        contentDescription = "Espandi",
-                        tint = if (isTaken) Color(0xFF6EE7B7) else Color(0xFF94A3B8),
-                        modifier = Modifier.size(16.dp)
-                    )
                 }
             }
         }
@@ -229,334 +261,212 @@ fun DoseCard(
     }
 
     // =========================================================
-    // 2. FULL DETAILED VIEW
+    // 2. EXPANDED VIEW (Details, Snooze, Undo, Notification Edit)
     // =========================================================
-    val cardBgColor = when {
-        isTaken -> Color(0xFF142B24)
-        isSkipped -> Color(0xFF232528)
-        else -> Color(0xFF1E2836)
-    }
-
-    val accentBorderColor = when {
-        isTaken -> Color(0xFF10B981)
-        isSnoozed -> Color(0xFFF59E0B)
-        isSkipped -> Color(0xFF64748B)
-        else -> Color(0xFF334155)
-    }
-
     Card(
         modifier = modifier
             .fillMaxWidth()
             .animateContentSize()
-            .clip(RoundedCornerShape(12.dp))
-            .border(1.dp, accentBorderColor.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(14.dp))
+            .border(1.5.dp, borderColor, RoundedCornerShape(14.dp))
             .testTag("dose_card_${doseItem.medication.name}_${doseItem.timeFormatted}"),
         colors = CardDefaults.cardColors(containerColor = cardBgColor),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
-        Column(modifier = Modifier.padding(10.dp)) {
-            // Header Row (Clickable to collapse)
+        Column(modifier = Modifier.padding(14.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { isExpanded = false }
             ) {
-                // Medication Type Icon
                 Box(
                     modifier = Modifier
-                        .size(32.dp)
+                        .size(40.dp)
                         .clip(CircleShape)
                         .background(
-                            when {
-                                isTaken -> Color(0xFF065F46)
-                                doseItem.medication.type == MedicationType.GOCCE -> Color(0xFF0284C7).copy(alpha = 0.2f)
-                                doseItem.medication.type == MedicationType.INIEZIONE -> Color(0xFF8B5CF6).copy(alpha = 0.2f)
-                                else -> Color(0xFF00B4D8).copy(alpha = 0.2f)
-                            }
+                            if (isTaken) colors.success.copy(alpha = 0.2f)
+                            else MaterialTheme.colorScheme.primaryContainer
                         ),
                     contentAlignment = Alignment.Center
                 ) {
-                    val iconVector = when {
-                        isTaken -> Icons.Default.Check
-                        doseItem.medication.type == MedicationType.GOCCE -> Icons.Default.InvertColors
-                        doseItem.medication.type == MedicationType.INIEZIONE -> Icons.Default.Vaccines
-                        doseItem.medication.type == MedicationType.SCIROPPO -> Icons.Default.MedicalServices
-                        else -> Icons.Default.Medication
-                    }
-                    val iconTint = when {
-                        isTaken -> Color(0xFF34D399)
-                        doseItem.medication.type == MedicationType.GOCCE -> Color(0xFF38BDF8)
-                        doseItem.medication.type == MedicationType.INIEZIONE -> Color(0xFFA78BFA)
-                        else -> Color(0xFFFFFFFF)
-                    }
                     Icon(
-                        imageVector = iconVector,
+                        imageVector = medIcon,
                         contentDescription = doseItem.medication.type.displayName,
-                        tint = iconTint,
-                        modifier = Modifier.size(18.dp)
+                        tint = if (isTaken) colors.success else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
 
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(12.dp))
 
-                // Vertical accent stripe
-                Box(
-                    modifier = Modifier
-                        .width(3.dp)
-                        .height(24.dp)
-                        .clip(RoundedCornerShape(2.dp))
-                        .background(
-                            when {
-                                isTaken -> Color(0xFF10B981)
-                                isSnoozed -> Color(0xFFF59E0B)
-                                else -> Color(0xFF38BDF8)
-                            }
-                        )
-                )
-
-                Spacer(modifier = Modifier.width(8.dp))
-
-                // Medication Title & Details
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = doseItem.medication.name,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White,
-                            fontSize = 15.sp
-                        )
-                    )
-
-                    Spacer(modifier = Modifier.height(1.dp))
-
-                    val detailsText = "${doseItem.schedule.dosageQuantity}, ${doseItem.medication.instructions}"
-                    Text(
-                        text = detailsText,
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            color = if (isTaken) Color(0xFF6EE7B7) else Color(0xFF94A3B8),
-                            fontSize = 12.sp
-                        ),
-                        maxLines = 1
-                    )
-
-                    if (doseItem.schedule.frequencyType != com.example.data.model.FrequencyType.DAILY) {
-                        Spacer(modifier = Modifier.height(1.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = "📅 ${doseItem.schedule.getFrequencyDescription()}",
-                            style = MaterialTheme.typography.bodySmall.copy(
-                                color = Color(0xFF38BDF8),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                            text = doseItem.timeFormatted,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 16.sp
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = doseItem.medication.name,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontSize = 18.sp
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                }
 
-                // Status Badge
-                if (isTaken) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(Color(0xFF065F46))
-                            .padding(horizontal = 6.dp, vertical = 2.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
+                    Spacer(modifier = Modifier.height(2.dp))
+
+                    val instr = doseItem.medication.instructions.ifBlank { doseItem.medication.type.displayName }
+                    Text(
+                        text = "${doseItem.schedule.dosageQuantity} • $instr",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 14.sp
+                    )
+
+                    if (doseItem.schedule.frequencyType != FrequencyType.DAILY) {
+                        Spacer(modifier = Modifier.height(2.dp))
                         Text(
-                            text = "$takenTimeLabel ✓",
-                            color = Color(0xFF34D399),
-                            fontSize = 10.sp,
+                            text = doseItem.schedule.getFrequencyDescription(),
+                            color = MaterialTheme.colorScheme.primary,
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
-                } else if (isSnoozed) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(Color(0xFF78350F))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    ) {
-                        Text(
-                            text = "Posticipato",
-                            color = Color(0xFFFBBF24),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
                 }
 
-                Spacer(modifier = Modifier.width(4.dp))
-
-                // Collapse Arrow Button
-                IconButton(
-                    onClick = { isExpanded = false },
-                    modifier = Modifier.size(24.dp)
+                Box(
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .clickable { isExpanded = false },
+                    contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         imageVector = Icons.Default.KeyboardArrowUp,
-                        contentDescription = "Comprimi scheda",
-                        tint = Color(0xFF94A3B8),
-                        modifier = Modifier.size(16.dp)
+                        contentDescription = "Chiudi dettagli",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(24.dp)
                     )
                 }
             }
 
-            // Custom Notification memo if present
             if (doseItem.schedule.customMessage.isNotBlank()) {
-                Spacer(modifier = Modifier.height(5.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color(0xFF0F1E2E))
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f))
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
                         imageVector = Icons.Default.NotificationsActive,
                         contentDescription = "Nota promemoria",
-                        tint = Color(0xFF38BDF8),
-                        modifier = Modifier.size(12.dp)
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(16.dp)
                     )
-                    Spacer(modifier = Modifier.width(5.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = doseItem.schedule.customMessage,
-                        color = Color(0xFFBAE6FD),
-                        fontSize = 11.sp
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
                     )
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
-            // Action Buttons
+            // Action Buttons (all >= 48dp height)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 if (!isTaken) {
-                    ElevatedButton(
+                    Button(
                         onClick = {
                             NotificationHelper.playPillShakeSound(context)
                             isExpanded = false
                             onMarkStatus(IntakeStatus.TAKEN)
                         },
-                        colors = ButtonDefaults.elevatedButtonColors(
-                            containerColor = Color(0xFF0284C7),
-                            contentColor = Color.White
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary
                         ),
-                        shape = RoundedCornerShape(8.dp),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp),
                         modifier = Modifier
-                            .weight(1f)
-                            .height(32.dp)
+                            .weight(1.1f)
+                            .heightIn(min = 48.dp)
                             .testTag("btn_take_${doseItem.medication.name}")
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Check,
-                            contentDescription = null,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Prendi ora", fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                        Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Prendi ora", fontWeight = FontWeight.Bold, fontSize = 14.sp)
                     }
 
-                    OutlinedButton(
-                        onClick = onSnooze,
-                        shape = RoundedCornerShape(8.dp),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = Color(0xFFFBBF24)
-                        ),
-                        modifier = Modifier
-                            .height(32.dp)
-                            .testTag("btn_snooze_${doseItem.medication.name}")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Snooze,
-                            contentDescription = "Posticipa",
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(modifier = Modifier.width(3.dp))
-                        Text("15 min", fontSize = 11.sp)
-                    }
-                } else {
-                    // Already taken: action to undo and action to collapse
                     OutlinedButton(
                         onClick = {
-                            isExpanded = true
+                            isExpanded = false
+                            onSnooze()
+                        },
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.5.dp, colors.warning),
+                        contentPadding = PaddingValues(horizontal = 10.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.warning),
+                        modifier = Modifier
+                            .weight(0.9f)
+                            .heightIn(min = 48.dp)
+                            .testTag("btn_snooze_${doseItem.medication.name}")
+                    ) {
+                        Icon(Icons.Outlined.Snooze, contentDescription = "Posticipa", modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Posticipa", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                } else {
+                    OutlinedButton(
+                        onClick = {
+                            isExpanded = false
                             onMarkStatus(IntakeStatus.PENDING)
                         },
-                        shape = RoundedCornerShape(8.dp),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = Color(0xFFF87171)
-                        ),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.5.dp, colors.danger),
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = colors.danger),
                         modifier = Modifier
                             .weight(1f)
-                            .height(32.dp)
+                            .heightIn(min = 48.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Undo,
-                            contentDescription = null,
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("Annulla", fontSize = 11.sp)
-                    }
-
-                    OutlinedButton(
-                        onClick = { isExpanded = false },
-                        shape = RoundedCornerShape(8.dp),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 2.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = Color(0xFF94A3B8)
-                        ),
-                        modifier = Modifier.height(32.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.KeyboardArrowUp,
-                            contentDescription = "Comprimi",
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Spacer(modifier = Modifier.width(3.dp))
-                        Text("Comprimi", fontSize = 11.sp)
+                        Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("Annulla presa", fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     }
                 }
 
-                // Test push notification button
-                IconButton(
-                    onClick = onTestNotification,
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFF1E3A5F))
-                        .testTag("btn_test_notif_${doseItem.medication.name}")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Notifications,
-                        contentDescription = "Prova notifica",
-                        tint = Color(0xFF38BDF8),
-                        modifier = Modifier.size(15.dp)
-                    )
-                }
-
-                // Edit dose schedule button
-                IconButton(
+                OutlinedButton(
                     onClick = onEditSchedule,
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp),
                     modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xFF1E3A5F))
+                        .heightIn(min = 48.dp)
                         .testTag("btn_edit_dose_${doseItem.medication.name}")
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Edit,
-                        contentDescription = "Personalizza dose",
-                        tint = Color(0xFF94A3B8),
-                        modifier = Modifier.size(15.dp)
+                        contentDescription = "Personalizza avviso",
+                        modifier = Modifier.size(16.dp)
                     )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Avviso", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         }

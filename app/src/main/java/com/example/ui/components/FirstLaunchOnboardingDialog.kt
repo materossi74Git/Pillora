@@ -1,16 +1,19 @@
 package com.example.ui.components
 
-import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -31,8 +34,8 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun FirstLaunchOnboardingDialog(
     onConfirmProfile: (name: String, relationship: String, colorHex: String) -> Unit
@@ -59,36 +63,37 @@ fun FirstLaunchOnboardingDialog(
 
     val colorPalette = listOf(
         "#0284C7" to "Blu Medico",
-        "#06B6D4" to "Turchese",
-        "#10B981" to "Smeraldo",
-        "#8B5CF6" to "Viola",
-        "#F43F5E" to "Corallo",
-        "#F59E0B" to "Ambra"
+        "#0891B2" to "Turchese",
+        "#059669" to "Smeraldo",
+        "#7C3AED" to "Viola",
+        "#E11D48" to "Corallo",
+        "#D97706" to "Ambra"
     )
     var selectedColorHex by remember { mutableStateOf("#0284C7") }
 
     val currentColor = try {
         Color(android.graphics.Color.parseColor(selectedColorHex))
-    } catch (e: Exception) {
+    } catch (_: Exception) {
         Color(0xFF0284C7)
     }
 
     AlertDialog(
         onDismissRequest = { onConfirmProfile("Mio Profilo", "Personale", "#0284C7") },
         properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = true),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp),
         title = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
-                // Dynamic preview avatar
                 Box(
                     modifier = Modifier
                         .size(68.dp)
                         .clip(CircleShape)
                         .background(currentColor)
-                        .border(3.dp, Color.White.copy(alpha = 0.3f), CircleShape),
+                        .border(3.dp, MaterialTheme.colorScheme.outline, CircleShape),
                     contentAlignment = Alignment.Center
                 ) {
                     if (ownerName.isNotBlank()) {
@@ -108,13 +113,13 @@ fun FirstLaunchOnboardingDialog(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(14.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
                 Text(
-                    text = "Benvenuto nella Posologia",
+                    text = "Benvenuto in MiaCura",
                     style = MaterialTheme.typography.titleLarge.copy(
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onSurface,
                         fontSize = 22.sp
                     ),
                     textAlign = TextAlign.Center
@@ -123,12 +128,10 @@ fun FirstLaunchOnboardingDialog(
                 Spacer(modifier = Modifier.height(4.dp))
 
                 Text(
-                    text = "A chi è dedicata questa posologia?",
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        color = Color(0xFF38BDF8),
-                        fontWeight = FontWeight.Medium,
-                        fontSize = 15.sp
-                    ),
+                    text = "A chi sono dedicati questi promemoria?",
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp,
                     textAlign = TextAlign.Center
                 )
             }
@@ -139,19 +142,11 @@ fun FirstLaunchOnboardingDialog(
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
             ) {
-                Text(
-                    text = "Inserisci il nome del proprietario principale per personalizzare promemoria, orari e piano terapeutico.",
-                    style = MaterialTheme.typography.bodySmall.copy(color = Color(0xFF94A3B8), fontSize = 13.sp)
-                )
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                // Input Nome
                 OutlinedTextField(
                     value = ownerName,
                     onValueChange = { ownerName = it },
-                    label = { Text("Nome del proprietario *") },
-                    placeholder = { Text("es. Marco, Anna, Luca...") },
+                    label = { Text("Nome della persona *") },
+                    placeholder = { Text("es. Maria, Marco, Nonna...") },
                     leadingIcon = {
                         Icon(Icons.Default.Person, contentDescription = null, tint = currentColor)
                     },
@@ -159,84 +154,55 @@ fun FirstLaunchOnboardingDialog(
                         .fillMaxWidth()
                         .testTag("onboarding_owner_name_input"),
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = currentColor,
-                        unfocusedBorderColor = Color(0xFF334155),
-                        focusedLabelColor = currentColor,
-                        focusedTextColor = Color.White,
-                        unfocusedTextColor = Color.White
-                    )
+                    shape = RoundedCornerShape(12.dp)
                 )
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
-                // Chi è questa persona? (Ruolo / Relazione)
                 Text(
-                    text = "Ruolo o relazione:",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFFE2E8F0)
+                    text = "Ruolo:",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Chips
-                Row(
+                FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    val firstRow = relationshipOptions.take(4)
-                    firstRow.forEach { rel ->
+                    relationshipOptions.forEach { rel ->
                         val isSelected = selectedRelationship == rel
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(if (isSelected) currentColor else Color(0xFF1E293B))
+                                .heightIn(min = 40.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(
+                                    if (isSelected) currentColor
+                                    else MaterialTheme.colorScheme.surfaceVariant
+                                )
                                 .clickable { selectedRelationship = rel }
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = rel,
-                                fontSize = 11.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isSelected) Color.White else Color(0xFF94A3B8)
-                            )
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(6.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    val secondRow = relationshipOptions.drop(4)
-                    secondRow.forEach { rel ->
-                        val isSelected = selectedRelationship == rel
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(20.dp))
-                                .background(if (isSelected) currentColor else Color(0xFF1E293B))
-                                .clickable { selectedRelationship = rel }
-                                .padding(horizontal = 10.dp, vertical = 6.dp)
-                        ) {
-                            Text(
-                                text = rel,
-                                fontSize = 11.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                color = if (isSelected) Color.White else Color(0xFF94A3B8)
+                                fontSize = 13.sp,
+                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                color = if (isSelected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
-                // Colore del profilo
                 Text(
-                    text = "Colore distintivo profilo:",
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFFE2E8F0)
+                    text = "Colore distintivo:",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(modifier = Modifier.height(8.dp))
 
@@ -245,17 +211,17 @@ fun FirstLaunchOnboardingDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    colorPalette.forEach { (hex, _) ->
+                    colorPalette.forEach { (hex, label) ->
                         val col = Color(android.graphics.Color.parseColor(hex))
                         val isSelected = selectedColorHex == hex
                         Box(
                             modifier = Modifier
-                                .size(36.dp)
+                                .size(40.dp)
                                 .clip(CircleShape)
                                 .background(col)
                                 .border(
                                     width = if (isSelected) 3.dp else 1.dp,
-                                    color = if (isSelected) Color.White else Color.Transparent,
+                                    color = if (isSelected) MaterialTheme.colorScheme.onSurface else Color.Transparent,
                                     shape = CircleShape
                                 )
                                 .clickable { selectedColorHex = hex },
@@ -264,7 +230,7 @@ fun FirstLaunchOnboardingDialog(
                             if (isSelected) {
                                 Icon(
                                     imageVector = Icons.Default.Check,
-                                    contentDescription = null,
+                                    contentDescription = label,
                                     tint = Color.White,
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -273,49 +239,37 @@ fun FirstLaunchOnboardingDialog(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(16.dp))
 
-                // Multi-User Info Card answering user's question explicitly!
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF0F2033)),
-                    shape = RoundedCornerShape(14.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF0284C7).copy(alpha = 0.4f))
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
                 ) {
                     Row(
                         modifier = Modifier.padding(12.dp),
                         verticalAlignment = Alignment.Top
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(32.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFF0284C7).copy(alpha = 0.2f)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Groups,
-                                contentDescription = null,
-                                tint = Color(0xFF38BDF8),
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-
+                        Icon(
+                            imageVector = Icons.Default.Groups,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp)
+                        )
                         Spacer(modifier = Modifier.width(10.dp))
-
                         Column {
                             Text(
-                                text = "👥 Più utenti nella stessa app?",
-                                color = Color.White,
+                                text = "Più persone nella stessa app",
+                                color = MaterialTheme.colorScheme.onSurface,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 13.sp
+                                fontSize = 14.sp
                             )
-                            Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "Sì, assolutamente! Potrai aggiungere altri profili (mamma, papà, figli, nonni o pazienti) in qualsiasi momento dal menu in alto, con posologie e orari completamente separati.",
-                                color = Color(0xFF94A3B8),
-                                fontSize = 12.sp,
-                                lineHeight = 16.sp
+                                text = "Potrai aggiungere altri familiari in qualsiasi momento dal menu in alto.",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontSize = 13.sp,
+                                lineHeight = 18.sp
                             )
                         }
                     }
@@ -331,7 +285,7 @@ fun FirstLaunchOnboardingDialog(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(48.dp)
+                    .heightIn(min = 50.dp)
                     .testTag("onboarding_confirm_btn"),
                 enabled = ownerName.isNotBlank(),
                 colors = ButtonDefaults.buttonColors(
@@ -340,21 +294,23 @@ fun FirstLaunchOnboardingDialog(
                 ),
                 shape = RoundedCornerShape(12.dp)
             ) {
-                Icon(Icons.Default.Medication, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(Icons.Default.Medication, contentDescription = null, modifier = Modifier.size(20.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Salva e inizia la posologia",
+                    text = "Salva e inizia",
                     fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp
+                    fontSize = 16.sp
                 )
             }
         },
         dismissButton = {
-            androidx.compose.material3.TextButton(
+            TextButton(
                 onClick = { onConfirmProfile("Mio Profilo", "Personale", "#0284C7") },
-                modifier = Modifier.testTag("onboarding_skip_btn")
+                modifier = Modifier
+                    .heightIn(min = 48.dp)
+                    .testTag("onboarding_skip_btn")
             ) {
-                Text("Salta per ora", color = Color(0xFF94A3B8))
+                Text("Salta per ora", fontSize = 14.sp)
             }
         }
     )
