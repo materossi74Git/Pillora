@@ -118,7 +118,13 @@ fun NotificationSettingsDialog(
                         maxLines = 1
                     )
                 }
-                IconButton(onClick = onDismiss, modifier = Modifier.size(48.dp)) {
+                IconButton(
+                    onClick = {
+                        NotificationHelper.stopSoundPreview()
+                        onDismiss()
+                    },
+                    modifier = Modifier.size(48.dp)
+                ) {
                     Icon(
                         imageVector = Icons.Default.Close,
                         contentDescription = "Chiudi",
@@ -287,6 +293,13 @@ fun NotificationSettingsDialog(
                                 }
                             }
                         }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        CustomSoundPickerSection(
+                            selectedSoundTone = soundTone,
+                            onSelectSoundTone = { pickedTone -> soundTone = pickedTone }
+                        )
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
@@ -392,6 +405,8 @@ fun NotificationSettingsDialog(
         confirmButton = {
             Button(
                 onClick = {
+                    NotificationHelper.stopSoundPreview()
+                    NotificationHelper.ensureChannelForTone(context, sound, soundTone)
                     val updated = schedule.copy(
                         customNotificationEnabled = enabled,
                         advanceNoticeMinutes = advanceMinutes,
@@ -412,7 +427,10 @@ fun NotificationSettingsDialog(
         },
         dismissButton = {
             TextButton(
-                onClick = onDismiss,
+                onClick = {
+                    NotificationHelper.stopSoundPreview()
+                    onDismiss()
+                },
                 modifier = Modifier.heightIn(min = 48.dp)
             ) {
                 Text("Annulla", fontSize = 15.sp)

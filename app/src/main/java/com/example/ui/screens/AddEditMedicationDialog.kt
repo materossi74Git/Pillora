@@ -76,6 +76,7 @@ import com.example.data.model.MedicationType
 import com.example.data.model.MedicationWithSchedules
 import com.example.data.model.UserProfileEntity
 import com.example.notification.NotificationHelper
+import com.example.ui.components.CustomSoundPickerSection
 import com.example.ui.components.DrugLookupDialog
 import com.example.ui.components.SmartTimePickerDialog
 import com.example.ui.theme.PilloraTheme
@@ -989,6 +990,16 @@ private fun DoseScheduleEditor(
                         }
                     }
                 }
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                CustomSoundPickerSection(
+                    selectedSoundTone = soundTone,
+                    onSelectSoundTone = { pickedTone ->
+                        soundTone = pickedTone
+                        onUpdate(schedule.copy(soundTone = pickedTone))
+                    }
+                )
             }
         }
     }

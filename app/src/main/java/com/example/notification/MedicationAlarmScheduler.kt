@@ -25,6 +25,8 @@ object MedicationAlarmScheduler {
             return
         }
 
+        NotificationHelper.ensureChannelForTone(context, schedule.soundEnabled, schedule.soundTone)
+
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
 
         val intent = Intent(context, MedicationReminderReceiver::class.java).apply {
