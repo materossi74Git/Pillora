@@ -4,6 +4,7 @@ on:
   push:
     tags:
       - 'v*'
+      - 'V*'
   workflow_dispatch:
     inputs:
       version_tag:
@@ -39,6 +40,12 @@ jobs:
             chmod +x gradlew
           fi
 
+      - name: Restore debug keystore
+        run: |
+          if [ ! -f debug.keystore ] && [ -f debug.keystore.base64 ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
+          fi
+
       - name: Build APK
         run: ./gradlew assembleDebug
 
@@ -49,12 +56,13 @@ jobs:
       - name: Determine Release Tag
         id: vars
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ -n "${{ github.event.inputs.version_tag }}" ]; then
             echo "tag=${{ github.event.inputs.version_tag }}" >> $GITHUB_OUTPUT
           elif [[ "${{ github.ref }}" == refs/tags/* ]]; then
             echo "tag=${GITHUB_REF#refs/tags/}" >> $GITHUB_OUTPUT
           else
-            echo "tag=v1.0.${{ github.run_number }}" >> $GITHUB_OUTPUT
+            VERSION=$(grep -m1 'versionName' app/build.gradle.kts | sed -E 's/.*"([^"]+)".*/\1/')
+            echo "tag=v${VERSION:-1.1}" >> $GITHUB_OUTPUT
           fi
 
       - name: Publish GitHub Release
